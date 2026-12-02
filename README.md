@@ -41,6 +41,10 @@ CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks 
 
 `make preflight` includes synthetic source fixtures; it does not replace a real compiler build or on-device tests.
 
+## Phase 4: compiler verification
+
+The completed-build job now verifies the XCFramework device slice, selected public headers, every native archive object, the 14 CMark symbols, primary executables, support dylibs, packaged compiler identity and a host-driven iOS CMark compile/link probe. It produces `verification-report.json` with hashes, dependency load commands and explicit limitations. Untagged ARM64 objects and bitcode are counted, not falsely certified as iOS. The host probe uses Xcode's clang and linker, not the embedded compiler; actual Swift/C-family compilation, LLD, full Nyxian ABI and device execution remain integration tests. See [verification plan](VERIFICATION.md).
+
 ## Next milestones
 
-Validate resumable compilation against actual Swift driver actions, add immutable final release provenance, strengthen ABI/link verification, and integrate only a validated release into Nyxian Extended.
+Validate real checkpoint save/restore, create immutable final releases and integrate only a validated release into Nyxian Extended.
