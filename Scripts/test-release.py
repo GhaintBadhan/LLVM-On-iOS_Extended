@@ -31,7 +31,8 @@ class ReleaseTests(unittest.TestCase):
         p.write_text(json.dumps(self.data))
         return r.digest(p)
     def verify(self, pin=None, commit=None):
-        r.verify(self.root, pin or self.write(), self.tag, self.repo, commit or self.commit)
+        actual = self.write()
+        r.verify(self.root, pin if pin is not None else actual, self.tag, self.repo, commit or self.commit)
     def test_valid(self):
         self.verify()
     def test_corrupt_asset(self):
