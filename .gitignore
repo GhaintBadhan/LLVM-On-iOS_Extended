@@ -44,3 +44,9 @@ Headers/
 /SwiftToolchain-iphoneos/
 /SwiftToolchain.zip
 /.SwiftToolchain-iphoneos
+
+/.compiler-workspace/
+/compiler-source.log
+/compiler-build.log
+/LLVM-toolchain.tar.gz
+/LLVM-toolchain.tar.gz.sha256

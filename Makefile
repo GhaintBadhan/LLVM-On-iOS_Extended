@@ -15,7 +15,7 @@ define log_info
 endef
 
 # Main Target
-.PHONY: all swift-toolchain install-nyxian-swift-toolchain verify-swift-toolchain clean-artifacts clean preflight
+.PHONY: all swift swift-toolchain install-nyxian-swift-toolchain verify-swift-toolchain clean-artifacts clean preflight
 all: LLVM.xcframework
 
 preflight:

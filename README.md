@@ -19,7 +19,7 @@ make all
 make verify-swift-toolchain
 ```
 
-Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build only when a complete build is intended. Modular checkpoint recovery and durable releases are separate milestones.
+Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build to start one bounded compiler slice. See [modular build instructions](MODULAR-BUILD.md). Durable final releases are a separate milestone.
 
 ## Generated deliverables
 
@@ -43,4 +43,4 @@ CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks 
 
 ## Next milestones
 
-Add resumable compilation and immutable provenance, strengthen ABI/link verification, and integrate only a validated release into Nyxian Extended.
+Validate resumable compilation against actual Swift driver actions, add immutable final release provenance, strengthen ABI/link verification, and integrate only a validated release into Nyxian Extended.

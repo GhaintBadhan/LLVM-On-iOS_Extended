@@ -1,19 +1,31 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build]
   pull_request:
     branches: [master]
   workflow_dispatch:
     inputs:
       full_build:
-        description: 'Build the complete compiler (may exceed the hosted runner limit)'
+        description: 'Run one bounded compiler slice (checkpoint or complete)'
         type: boolean
         default: false
       modern_runtime_targets:
         description: 'Experimental compiler-rt floors (fresh build only)'
         type: boolean
         default: false
+      checkpoint_tag:
+        description: 'Existing draft checkpoint tag, blank for a fresh build'
+        type: string
+        default: ''
+      slice_minutes:
+        description: 'Soft compiler slice budget (5–210 minutes)'
+        type: number
+        default: 180
+      max_actions:
+        description: 'Maximum newly completed compiler actions per slice'
+        type: number
+        default: 1
 permissions:
   contents: read
 jobs:
@@ -29,45 +41,97 @@ jobs:
     needs: preflight
     runs-on: macos-latest
     timeout-minutes: 350
+    permissions:
+      contents: write
+    env:
+      MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
+      CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
+      SLICE_MINUTES: ${{ inputs.slice_minutes }}
+      MAX_ACTIONS: ${{ inputs.max_actions }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check host build tools
+        with:
+          persist-credentials: false
+      - name: Check host and slice inputs
         shell: bash
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
+          [[ "$SLICE_MINUTES" =~ ^[0-9]+$ && "$MAX_ACTIONS" =~ ^[0-9]+$ ]]
+          (( 10#$SLICE_MINUTES >= 5 && 10#$SLICE_MINUTES <= 210 && 10#$MAX_ACTIONS >= 1 && 10#$MAX_ACTIONS <= 1000 ))
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
           cmake --version
           ninja --version
           python3 --version
-      - name: Build baseline toolchain
+          echo "SLICE_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Restore previous checkpoint
+        if: ${{ inputs.checkpoint_tag != '' }}
         env:
-          MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash Scripts/checkpoint-release.sh restore
+      - name: Fetch sources into isolated workspace
+        if: ${{ inputs.checkpoint_tag == '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e .compiler-workspace
+          mkdir .compiler-workspace
+          git archive HEAD Makefile Scripts | tar -xf - -C .compiler-workspace
+          make -C .compiler-workspace swift 2>&1 | tee compiler-source.log
+      - name: Build compiler slice
+        id: compiler
         shell: bash
         run: |
           set -euo pipefail
           export NINJA_STATUS='[%f/%t %p elapsed=%e s] '
-          make all 2>&1 | tee compiler-build.log
-      - name: Check generated outputs
+          export PYTHONDONTWRITEBYTECODE=1
+          elapsed=$(( ($(date +%s) - SLICE_START + 59) / 60 ))
+          remaining=$(( 230 - elapsed ))
+          budget=$(( 10#$SLICE_MINUTES ))
+          if (( remaining < budget )); then budget=$remaining; fi
+          if (( budget < 5 )); then echo "Insufficient slice budget; retain previous checkpoint"; exit 1; fi
+          (
+            while sleep 60; do
+              echo "::notice::Compiler heartbeat $(date -u +%FT%TZ)"
+              df -h "$RUNNER_TEMP"
+              tail -n 3 compiler-build.log 2>/dev/null | cut -c1-250 || true
+            done
+          ) &
+          heartbeat=$!
+          trap 'kill "$heartbeat" 2>/dev/null || true' EXIT
+          python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
+      - name: Save intermediate compiler checkpoint
+        if: ${{ steps.compiler.outputs.result == 'checkpoint' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash Scripts/checkpoint-release.sh save
+      - name: Validate and package completed compiler
+        if: ${{ steps.compiler.outputs.result == 'complete' }}
         shell: bash
         run: |
           set -euo pipefail
+          cd .compiler-workspace
           test -s LLVM.xcframework/Info.plist
           test -d CoreCompilerSupportLibs
           test -s SwiftToolchain.zip
           unzip -tq SwiftToolchain.zip
           make verify-swift-toolchain
-          tar -czf LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
+          tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
+          cd ..
           shasum -a 256 LLVM-toolchain.tar.gz > LLVM-toolchain.tar.gz.sha256
-      - name: Upload build log
+          echo 'Compiler outputs packaged; full ABI and device verification pending.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload build logs
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: compiler-build-log
-          path: compiler-build.log
+          name: compiler-build-logs
+          path: |
+            compiler-source.log
+            compiler-build.log
           if-no-files-found: warn
-      - name: Upload validated build output
+      - name: Upload completed compiler output
+        if: ${{ steps.compiler.outputs.result == 'complete' }}
         uses: actions/upload-artifact@v4
         with:
           name: llvm-toolchain-baseline
