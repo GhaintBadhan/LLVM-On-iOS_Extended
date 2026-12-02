@@ -48,6 +48,11 @@ def create(directory, root, tag, commit, repository, profile):
     require(report["status"] == REPORT_STATUS, "Required artifact verification not passed")
     require(report["device_execution"] == "not tested" and report["full_nyxian_abi"] == "not tested",
             "Unexpected verification claims")
+    backend_profile = os.environ.get("LLVM_BACKEND_PROFILE", "baseline")
+    require(backend_profile in ("baseline", "apple-arm64") and report.get("backend_profile") == backend_profile,
+            "Backend verification profile mismatch")
+    require(set(report.get("configured_llvm_backends", {})) == {"llvm-macosx-arm64", "llvm-iphoneos-arm64"},
+            "Missing backend configuration inventory")
     sources = {}
     for path in sorted(root.iterdir()):
         if path.is_dir() and (path / ".git").exists():
@@ -61,13 +66,16 @@ def create(directory, root, tag, commit, repository, profile):
         require(COMMIT.fullmatch(item["commit"]), "Invalid source commit")
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
         "swift_source_tag": "swift-6.4.0-RELEASE", "host_platform": "iphoneos",
         "architecture": "arm64", "compiler_deployment_floor": "16.0",
         "modern_runtime_targets": profile == "true",
+        "backend_profile": backend_profile,
+        "configured_llvm_backends": report["configured_llvm_backends"],
+        "effective_preset_sha256": digest(root / "build/LLVMClangSwift_iphoneos/.nyxian-backend-preset.ini"),
         "build_environment": {
             "xcode": run("xcodebuild", "-version"),
             "iphoneos_sdk": run("xcrun", "--sdk", "iphoneos", "--show-sdk-version"),

@@ -39,4 +39,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-verification.py
 bash -n Scripts/toolchain-release.sh
 bash -n Scripts/restore-toolchain.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-release.py
-echo "Phase 1 through 5 preflight passed (no compiler built)."
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-backend-profile.py
+echo "Phase 1 through 7 preflight passed (no compiler built)."

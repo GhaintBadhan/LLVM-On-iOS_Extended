@@ -164,13 +164,15 @@ build_swift() {
     log "this invokes Swift's build system; expect a long build"
 
     require_tool python3
+    local effective_preset
+    effective_preset="$(python3 "${SCRIPT_DIR}/backend-profile.py" configure --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}" --profile "${LLVM_BACKEND_PROFILE:-baseline}" --preset "${SWIFT_PRESET_FILE}")"
     prepare_compiler_fixes
     patch_swift_cmake_triple
     refresh_cmark_ios_cache
 
     (
         cd "${SWIFT_SOURCE_DIR}"
-        utils/build-script --preset-file="${SWIFT_PRESET_FILE}" --preset="${SWIFT_CROSS_PRESET}"
+        utils/build-script --preset-file="${effective_preset}" --preset="${SWIFT_CROSS_PRESET}"
     )
 
     copy_ios_install

@@ -9,6 +9,7 @@ trap 'rm -rf "$dir"' EXIT
 fingerprint="$dir/current-compatibility.txt"
 {
   printf 'format=1\ncommit=%s\nworkspace=%s\nhome=%s\nruntime_profile=%s\n' "$GITHUB_SHA" "$root" "$HOME" "$MODERN_RUNTIME_TARGETS"
+  printf 'backend_profile=%s\n' "${LLVM_BACKEND_PROFILE:-baseline}"
   printf 'runner=%s\nimage_os=%s\nimage_version=%s\n' "$RUNNER_OS/$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
   uname -m
   sw_vers

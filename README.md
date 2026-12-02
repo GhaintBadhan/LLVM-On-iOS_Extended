@@ -49,6 +49,10 @@ The completed-build job now verifies the XCFramework device slice, selected publ
 
 Completed builds that pass Phase 4 gates create uniquely named draft GitHub releases with split assets, pinned SHA-256 manifests, source revisions, tracked patch digests, build environment and verification report. Restore uses an explicit release tag, source commit and manifest digest; old releases are not overwritten. Draft candidates are not production-approved, and GitHub draft assets are not inherently immutable. See [RELEASES.md](RELEASES.md).
 
+## Phase 7: Apple-focused code generation
+
+`baseline` explicitly preserves Swift 6.4's original ten LLVM backends. `apple-arm64` is an experimental AArch64-only profile for modern Apple silicon; it excludes x86, 32-bit ARM, WebAssembly and other backends. It does not remove SDKs or change the Swift version, deployment floor, compiler language features or runtime profile. Checkpoints, effective presets, and release manifests identify the backend profile. See [APPLE-OPTIMIZATION.md](APPLE-OPTIMIZATION.md).
+
 ## Next milestones
 
-Validate real checkpoint and release restore, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
+Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
