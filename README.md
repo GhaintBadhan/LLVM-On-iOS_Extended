@@ -53,6 +53,10 @@ Completed builds that pass Phase 4 gates create uniquely named draft GitHub rele
 
 `baseline` explicitly preserves Swift 6.4's original ten LLVM backends. `apple-arm64` is an experimental AArch64-only profile for modern Apple silicon; it excludes x86, 32-bit ARM, WebAssembly and other backends. It does not remove SDKs or change the Swift version, deployment floor, compiler language features or runtime profile. Checkpoints, effective presets, and release manifests identify the backend profile. See [APPLE-OPTIMIZATION.md](APPLE-OPTIMIZATION.md).
 
+## Phase 8: coordinated compiler upgrades
+
+The default remains Swift 6.4.0. The optional `swift_release=swift-6.4.3-RELEASE` selects the reviewed Swift and matching Swift LLVM fork revisions (both report LLVM 21.1.6). The workflow pins and verifies both source commits and rejects incompatible checkpoint versions. Other sibling revisions are recorded in the final release manifest. See [COMPILER-UPGRADES.md](COMPILER-UPGRADES.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.

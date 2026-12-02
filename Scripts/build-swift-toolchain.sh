@@ -57,6 +57,9 @@ require_tool() {
 
 fetch_swift() {
     require_tool git
+    require_tool python3
+    python3 "${SCRIPT_DIR}/compiler-version.py" select --tag "${SWIFT_BRANCH}"
+    python3 "${SCRIPT_DIR}/compiler-version.py" stamp --tag "${SWIFT_BRANCH}" --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}"
     if [[ ! -d "${SWIFT_SOURCE_DIR}/.git" ]]; then
         log "cloning swift ${SWIFT_BRANCH}"
         git clone --branch "${SWIFT_BRANCH}" --depth 1 https://github.com/swiftlang/swift.git "${SWIFT_SOURCE_DIR}"
@@ -68,6 +71,7 @@ fetch_swift() {
 
     log "updating Swift sibling checkouts for ${SWIFT_BRANCH}"
     "${SWIFT_SOURCE_DIR}/utils/update-checkout" --clone --tag "${SWIFT_BRANCH}"
+    python3 "${SCRIPT_DIR}/compiler-version.py" check --tag "${SWIFT_BRANCH}" --workspace "${SWIFT_WORKSPACE_DIR}"
 }
 
 # Ensures swift-source/CMakeLists.txt maps SWIFT_HOST_TRIPLE to
@@ -157,6 +161,9 @@ build_swift() {
     [[ -f "${SWIFT_PRESET_FILE}" ]] || die "missing Swift preset file at ${SWIFT_PRESET_FILE}"
     [[ -d "${IOS_SDK_PATH}" ]] || die "missing iPhoneOS SDK at ${IOS_SDK_PATH}"
 
+    require_tool python3
+    python3 "${SCRIPT_DIR}/compiler-version.py" stamp --tag "${SWIFT_BRANCH}" --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}"
+    python3 "${SCRIPT_DIR}/compiler-version.py" check --tag "${SWIFT_BRANCH}" --workspace "${SWIFT_WORKSPACE_DIR}"
     rm -rf "${SWIFT_INSTALL_DIR}"
     mkdir -p "${SWIFT_INSTALL_DIR}"
 

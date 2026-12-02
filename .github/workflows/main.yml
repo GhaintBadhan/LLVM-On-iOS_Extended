@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -15,6 +15,11 @@ on:
         description: 'Run one bounded compiler slice (checkpoint or complete)'
         type: boolean
         default: false
+      swift_release:
+        description: 'Reviewed coordinated Swift/LLVM source pair; 6.4.3 experimental'
+        type: choice
+        options: [swift-6.4.0-RELEASE, swift-6.4.3-RELEASE]
+        default: swift-6.4.0-RELEASE
       backend_profile:
         description: 'baseline preserves all original backends; apple-arm64 is experimental'
         type: choice
@@ -56,6 +61,7 @@ jobs:
     env:
       RUNNER_IMAGE: ${{ inputs.runner_image }}
       LLVM_BACKEND_PROFILE: ${{ inputs.backend_profile }}
+      SWIFT_BRANCH: ${{ inputs.swift_release }}
       MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
       SLICE_MINUTES: ${{ inputs.slice_minutes }}
@@ -69,6 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
+          python3 Scripts/compiler-version.py select --tag "$SWIFT_BRANCH"
           [[ "$LLVM_BACKEND_PROFILE" == baseline || "$LLVM_BACKEND_PROFILE" == apple-arm64 ]]
           [[ "$SLICE_MINUTES" =~ ^[0-9]+$ && "$MAX_ACTIONS" =~ ^[0-9]+$ ]]
           (( 10#$SLICE_MINUTES >= 5 && 10#$SLICE_MINUTES <= 210 && 10#$MAX_ACTIONS >= 1 && 10#$MAX_ACTIONS <= 1000 ))
@@ -135,6 +142,7 @@ jobs:
           test -s SwiftToolchain.zip
           unzip -tq SwiftToolchain.zip
           make verify-swift-toolchain
+          python3 Scripts/compiler-version.py check --tag "$SWIFT_BRANCH" --workspace .
           python3 Scripts/verify-toolchain.py --root . --report ../verification-report.json
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --report ../verification-report.json
           bash Scripts/host-link-probe.sh . ../verification-report.json

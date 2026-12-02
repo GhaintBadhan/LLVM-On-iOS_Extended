@@ -53,6 +53,12 @@ def create(directory, root, tag, commit, repository, profile):
             "Backend verification profile mismatch")
     require(set(report.get("configured_llvm_backends", {})) == {"llvm-macosx-arm64", "llvm-iphoneos-arm64"},
             "Missing backend configuration inventory")
+    swift_tag = os.environ.get("SWIFT_BRANCH", "swift-6.4.0-RELEASE")
+    versions = json.loads((root / "Scripts/compiler-versions.json").read_text())
+    require(swift_tag in versions, "Unreviewed Swift release")
+    version = versions[swift_tag]
+    require((root / "build/LLVMClangSwift_iphoneos/.nyxian-swift-release").read_text().strip() == swift_tag,
+            "Compiler release stamp mismatch")
     sources = {}
     for path in sorted(root.iterdir()):
         if path.is_dir() and (path / ".git").exists():
@@ -64,13 +70,15 @@ def create(directory, root, tag, commit, repository, profile):
     require({"swift", "llvm-project"} <= sources.keys(), "Missing compiler source provenance")
     for item in sources.values():
         require(COMMIT.fullmatch(item["commit"]), "Invalid source commit")
+    for name in ("swift", "llvm-project"):
+        require(sources[name]["commit"] == version[name], "Locked compiler revision mismatch: " + name)
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
-        "swift_source_tag": "swift-6.4.0-RELEASE", "host_platform": "iphoneos",
+        "swift_source_tag": swift_tag, "llvm_source_version": version["llvm_version"], "host_platform": "iphoneos",
         "architecture": "arm64", "compiler_deployment_floor": "16.0",
         "modern_runtime_targets": profile == "true",
         "backend_profile": backend_profile,
