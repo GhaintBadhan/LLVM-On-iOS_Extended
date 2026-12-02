@@ -1,11 +1,16 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration]
   pull_request:
     branches: [master]
   workflow_dispatch:
     inputs:
+      runner_image:
+        description: 'Match the Nyxian build Xcode/SDK (xcode-27-xlarge may incur charges)'
+        type: choice
+        options: [xcode-27, macos-26, xcode-27-xlarge]
+        default: xcode-27
       full_build:
         description: 'Run one bounded compiler slice (checkpoint or complete)'
         type: boolean
@@ -39,11 +44,12 @@ jobs:
   build-llvm:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build }}
     needs: preflight
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner_image }}
     timeout-minutes: 350
     permissions:
       contents: write
     env:
+      RUNNER_IMAGE: ${{ inputs.runner_image }}
       MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
       SLICE_MINUTES: ${{ inputs.slice_minutes }}
@@ -60,6 +66,11 @@ jobs:
           [[ "$SLICE_MINUTES" =~ ^[0-9]+$ && "$MAX_ACTIONS" =~ ^[0-9]+$ ]]
           (( 10#$SLICE_MINUTES >= 5 && 10#$SLICE_MINUTES <= 210 && 10#$MAX_ACTIONS >= 1 && 10#$MAX_ACTIONS <= 1000 ))
           xcodebuild -version
+          if [[ "$RUNNER_IMAGE" == macos-26 ]]; then
+            xcodebuild -version | grep -Eq '^Xcode 26(\.|$)'
+          else
+            xcodebuild -version | grep -Eq '^Xcode 27(\.|$)'
+          fi
           xcrun --sdk iphoneos --show-sdk-path
           cmake --version
           ninja --version

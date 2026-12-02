@@ -24,3 +24,7 @@ The restore downloads the manifest first, checks its independently pinned hash a
 - License and redistribution review (including bundled upstream dependencies and any SDK material). Keep releases draft until cleared.
 
 Storage quota, disk capacity, upload time and GitHub availability may still limit release creation. Failed upload or restore does not approve a candidate; retain prior known-good releases. A successful checkpoint or preflight is not a successful compiler release.
+
+## Nyxian integration candidate
+
+For Phase 6 use the same Xcode 27 image and SDK build as Nyxian Extended. The macos-26 compiler-only profile cannot be used for an Xcode 27 integration test. The receiving workflow must validate the exact environment and release pin; no automatic adoption.

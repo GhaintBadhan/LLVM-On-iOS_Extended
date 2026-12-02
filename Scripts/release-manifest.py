@@ -72,6 +72,8 @@ def create(directory, root, tag, commit, repository, profile):
             "xcode": run("xcodebuild", "-version"),
             "iphoneos_sdk": run("xcrun", "--sdk", "iphoneos", "--show-sdk-version"),
             "iphoneos_sdk_build": run("xcrun", "--sdk", "iphoneos", "--show-sdk-build-version"),
+            "macos_sdk": run("xcrun", "--sdk", "macosx", "--show-sdk-version"),
+            "macos_sdk_build": run("xcrun", "--sdk", "macosx", "--show-sdk-build-version"),
             "macos": run("sw_vers", "-productVersion"),
             "runner_image": os.environ.get("ImageOS", ""),
             "runner_image_version": os.environ.get("ImageVersion", ""),
