@@ -1,38 +1,71 @@
-name: Build LLVM XCFrameworks for Release
-on: [push]
+name: LLVM-On-iOS baseline
+on:
+  push:
+    branches: [master, phase-1-stabilization]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: 'Build the complete compiler (may exceed the hosted runner limit)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
 jobs:
-  prepare-build-tools:
-    runs-on: macos-latest
-    if: ${{ false }}
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v3
-      - run: ./build-tools.sh
-      - run: |
-          curl -OL https://github.com/ninja-build/ninja/releases/download/v1.10.2/ninja-mac.zip
-          unzip ninja-mac.zip
-          mv ninja tools/bin
-      - run: tar -cJf tools.tar.xz tools/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tools
-          path: tools.tar.xz
-
+      - uses: actions/checkout@v4
+      - name: Static and fixture checks
+        run: make preflight
   build-llvm:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build }}
+    needs: preflight
     runs-on: macos-latest
-    timeout-minutes: 1200
+    timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v3
-      - run: |
-          make all
-      - name: create CoreCompiler framework archive
-        run: tar -cJf CoreCompiler.framework.tar.xz CoreCompiler.framework
-      - name: create CoreCompilerSupportLibs archive
-        run: tar -cJf CoreCompilerSupportLibs.tar.xz CoreCompilerSupportLibs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v4
+      - name: Check host build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          cmake --version
+          ninja --version
+          python3 --version
+      - name: Build baseline toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NINJA_STATUS='[%f/%t %p elapsed=%e s] '
+          make all 2>&1 | tee compiler-build.log
+      - name: Check generated outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s LLVM.xcframework/Info.plist
+          test -d CoreCompilerSupportLibs
+          test -s SwiftToolchain.zip
+          unzip -tq SwiftToolchain.zip
+          make verify-swift-toolchain
+          tar -czf LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
+          shasum -a 256 LLVM-toolchain.tar.gz > LLVM-toolchain.tar.gz.sha256
+      - name: Upload build log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
         with:
-          name: CoreCompiler.framework
-          path: CoreCompiler.framework.tar.xz
-      - uses: actions/upload-artifact@v4
+          name: compiler-build-log
+          path: compiler-build.log
+          if-no-files-found: warn
+      - name: Upload validated build output
+        uses: actions/upload-artifact@v4
         with:
-          name: CoreCompilerSupportLibs
-          path: CoreCompilerSupportLibs.tar.xz
+          name: llvm-toolchain-baseline
+          path: |
+            LLVM-toolchain.tar.gz
+            LLVM-toolchain.tar.gz.sha256
+          if-no-files-found: error

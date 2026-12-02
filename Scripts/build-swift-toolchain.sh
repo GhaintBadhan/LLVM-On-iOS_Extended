@@ -4,8 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-SWIFT_SOURCE_DIR="${SWIFT_SOURCE_DIR:-${ROOT}/swift-source}"
-SWIFT_BRANCH="${SWIFT_BRANCH:-swift-6.3-RELEASE}"
+SWIFT_SOURCE_DIR="${SWIFT_SOURCE_DIR:-${ROOT}/swift}"
+SWIFT_BRANCH="${SWIFT_BRANCH:-swift-6.4.0-RELEASE}"
 SWIFT_INSTALL_DIR="${SWIFT_INSTALL_DIR:-${ROOT}/SwiftToolchain-iphoneos}"
 SWIFT_WORKSPACE_DIR="${SWIFT_WORKSPACE_DIR:-$(cd "${SWIFT_SOURCE_DIR}/.." 2>/dev/null && pwd || printf '%s' "${ROOT}")}"
 SWIFT_BUILD_ROOT="${SWIFT_BUILD_ROOT:-${SWIFT_WORKSPACE_DIR}/build}"
@@ -13,8 +13,8 @@ SWIFT_BUILD_SUBDIR="${SWIFT_BUILD_SUBDIR:-LLVMClangSwift_iphoneos}"
 SWIFT_PRESET_FILE="${SWIFT_PRESET_FILE:-${ROOT}/Scripts/swift-ios-toolchain-presets.ini}"
 SWIFT_CROSS_PRESET="${SWIFT_CROSS_PRESET:-nyxian_iphoneos_arm64_crosscompiler}"
 SWIFT_INSTALL_PREFIX="${SWIFT_INSTALL_PREFIX:-/usr}"
-IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-14.0}"
-IOS_SDK_PATH="${IOS_SDK_PATH:-$(xcrun --sdk iphoneos --show-sdk-path)}"
+IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-16.0}"
+IOS_SDK_PATH="${IOS_SDK_PATH:-}"
 IOS_TARGET_TRIPLE="${IOS_TARGET_TRIPLE:-arm64-apple-ios${IOS_DEPLOYMENT_TARGET}}"
 
 log() {
@@ -31,12 +31,12 @@ usage() {
 Usage: $0 <command>
 
 Commands:
-  fetch         Clone/update swift-source using SWIFT_BRANCH.
+  fetch         Clone/update Swift sources using SWIFT_BRANCH.
   build         Build and install an iOS arm64 Swift compiler toolchain.
   package       Zip SwiftToolchain-iphoneos into SwiftToolchain.zip.
   install-nyxian
                 Unpack SwiftToolchain.zip into ../Shared/SwiftToolchain.
-  verify-host   Validate that the packaged toolchain shape exists.
+  verify-host   Check compiler executable architecture and iOS platform.
 
 Important environment:
   SWIFT_BRANCH=${SWIFT_BRANCH}
@@ -128,8 +128,9 @@ build_swift() {
     require_tool cmake
     require_tool ninja
     require_tool xcrun
+    IOS_SDK_PATH="${IOS_SDK_PATH:-$(xcrun --sdk iphoneos --show-sdk-path)}"
 
-    [[ -x "${SWIFT_SOURCE_DIR}/utils/build-script" ]] || die "missing ${SWIFT_SOURCE_DIR}/utils/build-script; run make swift-source first"
+    [[ -x "${SWIFT_SOURCE_DIR}/utils/build-script" ]] || die "missing ${SWIFT_SOURCE_DIR}/utils/build-script; run make swift first"
     [[ -f "${SWIFT_PRESET_FILE}" ]] || die "missing Swift preset file at ${SWIFT_PRESET_FILE}"
     [[ -d "${IOS_SDK_PATH}" ]] || die "missing iPhoneOS SDK at ${IOS_SDK_PATH}"
 
@@ -172,7 +173,7 @@ copy_ios_install() {
     local llvm_build="${build_dir}/llvm-iphoneos-arm64"
 
     for candidate in "${candidates[@]}"; do
-        if [[ -x "${candidate}/bin/swiftc" && -x "${candidate}/bin/swift-frontend" ]]; then
+        if [[ -d "${candidate}/lib/swift" ]] && compiler_binaries_are_ios "${candidate}"; then
             rm -rf "${SWIFT_INSTALL_DIR}"
             mkdir -p "${SWIFT_INSTALL_DIR}"
             cp -a "${candidate}/." "${SWIFT_INSTALL_DIR}/"
@@ -265,11 +266,25 @@ materialize_required_symlinks() {
     done < <(find "${root}" -type l -print)
 }
 
+# A macOS ARM64 executable is not necessarily an iOS ARM64 executable.
+# Inspect the Mach-O load commands without trying to run iOS binaries on macOS.
+compiler_binaries_are_ios() {
+    local root="$1" binary build_info
+    for binary in swiftc swift-frontend clang; do
+        [[ -x "${root}/bin/${binary}" ]] || return 1
+        xcrun lipo -verify_arch arm64 "${root}/bin/${binary}" || return 1
+        build_info="$(xcrun vtool -show-build "${root}/bin/${binary}")" || return 1
+        printf '%s\n' "$build_info" | awk '$1 == "platform" && (toupper($2) == "IOS" || $2 == "2") { found=1 } END { exit !found }' || return 1
+    done
+}
+
 verify_host() {
+    require_tool xcrun
+    compiler_binaries_are_ios "${SWIFT_INSTALL_DIR}" || die "compiler executables must target arm64 iOS"
     [[ -x "${SWIFT_INSTALL_DIR}/bin/swiftc" ]] || die "missing ${SWIFT_INSTALL_DIR}/bin/swiftc"
     [[ -x "${SWIFT_INSTALL_DIR}/bin/swift-frontend" ]] || die "missing ${SWIFT_INSTALL_DIR}/bin/swift-frontend"
     [[ -d "${SWIFT_INSTALL_DIR}/lib/swift" ]] || die "missing ${SWIFT_INSTALL_DIR}/lib/swift"
-    log "toolchain shape is valid"
+    log "toolchain shape and primary compiler executable platforms are valid"
 }
 
 package_swift() {
@@ -286,7 +301,9 @@ package_swift() {
         cd "${ROOT}"
         zip -qry SwiftToolchain.zip SwiftToolchain
     )
-    log "created ${ROOT}/SwiftToolchain.zip"
+    require_tool unzip
+    unzip -tq "${ROOT}/SwiftToolchain.zip"
+    log "created and tested ${ROOT}/SwiftToolchain.zip"
 }
 
 install_nyxian() {
