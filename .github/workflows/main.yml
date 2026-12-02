@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -123,6 +123,11 @@ jobs:
           cd ..
           shasum -a 256 LLVM-toolchain.tar.gz > LLVM-toolchain.tar.gz.sha256
           echo 'Compiler outputs packaged; full ABI and device verification pending.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save completed compiler candidate as durable draft release
+        if: ${{ steps.compiler.outputs.result == 'complete' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash Scripts/toolchain-release.sh
       - name: Upload build logs
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -141,4 +146,5 @@ jobs:
             LLVM-toolchain.tar.gz
             LLVM-toolchain.tar.gz.sha256
             verification-report.json
+            release-manifest.json
           if-no-files-found: error

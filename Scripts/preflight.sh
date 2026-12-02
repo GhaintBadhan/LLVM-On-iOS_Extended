@@ -36,4 +36,7 @@ bash -n Scripts/checkpoint-release.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/checkpoint-driver.py test
 bash -n Scripts/host-link-probe.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-verification.py
-echo "Phase 1 through 4 preflight passed (no compiler built)."
+bash -n Scripts/toolchain-release.sh
+bash -n Scripts/restore-toolchain.sh
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-release.py
+echo "Phase 1 through 5 preflight passed (no compiler built)."

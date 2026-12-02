@@ -19,7 +19,7 @@ make all
 make verify-swift-toolchain
 ```
 
-Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build to start one bounded compiler slice. See [modular build instructions](MODULAR-BUILD.md). Durable final releases are a separate milestone.
+Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build to start one bounded compiler slice. See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
 
 ## Generated deliverables
 
@@ -45,6 +45,10 @@ CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks 
 
 The completed-build job now verifies the XCFramework device slice, selected public headers, every native archive object, the 14 CMark symbols, primary executables, support dylibs, packaged compiler identity and a host-driven iOS CMark compile/link probe. It produces `verification-report.json` with hashes, dependency load commands and explicit limitations. Untagged ARM64 objects and bitcode are counted, not falsely certified as iOS. The host probe uses Xcode's clang and linker, not the embedded compiler; actual Swift/C-family compilation, LLD, full Nyxian ABI and device execution remain integration tests. See [verification plan](VERIFICATION.md).
 
+## Phase 5: permanent toolchain candidates
+
+Completed builds that pass Phase 4 gates create uniquely named draft GitHub releases with split assets, pinned SHA-256 manifests, source revisions, tracked patch digests, build environment and verification report. Restore uses an explicit release tag, source commit and manifest digest; old releases are not overwritten. Draft candidates are not production-approved, and GitHub draft assets are not inherently immutable. See [RELEASES.md](RELEASES.md).
+
 ## Next milestones
 
-Validate real checkpoint save/restore, create immutable final releases and integrate only a validated release into Nyxian Extended.
+Validate real checkpoint and release restore, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
