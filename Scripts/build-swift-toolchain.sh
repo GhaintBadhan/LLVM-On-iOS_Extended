@@ -124,6 +124,29 @@ path.write_text(new)
 PY
 }
 
+prepare_compiler_fixes() {
+    local mode="${MODERN_RUNTIME_TARGETS:-false}"
+    local build_dir="${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}"
+    local stamp="${build_dir}/.nyxian-runtime-profile"
+    case "$mode" in
+        true|false) ;;
+        *) die "MODERN_RUNTIME_TARGETS must be true or false" ;;
+    esac
+    if [[ -f "$stamp" && "$(cat "$stamp")" != "$mode" ]]; then
+        die "Runtime profile changed; use a fresh source and build workspace"
+    fi
+    if [[ ! -f "$stamp" && "$mode" == true ]] && [[ -d "$build_dir/llvm-iphoneos-arm64" || -d "$build_dir/llvm-macosx-arm64" || -d "$build_dir/swift-iphoneos-arm64" ]]; then
+        die "Cannot enable experimental runtime floors over untracked build intermediates"
+    fi
+    if [[ "$mode" == true ]]; then
+        python3 "${SCRIPT_DIR}/apply-compiler-fixes.py" "${SWIFT_WORKSPACE_DIR}/llvm-project" --modern-runtime-targets
+    else
+        python3 "${SCRIPT_DIR}/apply-compiler-fixes.py" "${SWIFT_WORKSPACE_DIR}/llvm-project"
+    fi
+    mkdir -p "$build_dir"
+    printf '%s\n' "$mode" > "$stamp"
+}
+
 build_swift() {
     require_tool cmake
     require_tool ninja
@@ -140,6 +163,8 @@ build_swift() {
     log "building Swift toolchain for ${IOS_TARGET_TRIPLE}"
     log "this invokes Swift's build system; expect a long build"
 
+    require_tool python3
+    prepare_compiler_fixes
     patch_swift_cmake_triple
     refresh_cmark_ios_cache
 

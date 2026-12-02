@@ -31,6 +31,16 @@ CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks 
 
 `make clean` removes generated deliverables and keeps fetched sources and compiler intermediates. The iOS deployment floor is controlled by the Swift preset; the script's default mirrors it.
 
+## Phase 2: migrated Nyxian compiler fixes
+
+- Preserve the original Mach-O linker patch, mandatory CMark archives and working-directory correction.
+- Exclude standalone bare-metal Mach-O builtins while retaining ordinary Darwin builtins and code-generation targets.
+- Make native Darwin runtime linking wait for the LTO plugin.
+- Validate all 14 previously unresolved CMark definitions before assembling the XCFramework.
+- The default runtime profile keeps upstream deployment floors. `MODERN_RUNTIME_TARGETS=true make all` enables experimental compiler-rt floors (macOS 11.0 and iOS 15.0 for the migrated settings), without changing the Swift compiler's iOS 16.0 host target. Use separate fresh source/build workspaces for each profile.
+
+`make preflight` includes synthetic source fixtures; it does not replace a real compiler build or on-device tests.
+
 ## Next milestones
 
-Port the existing Nyxian compiler-specific build patches, add resumable compilation and immutable provenance, strengthen ABI/link verification, and integrate only a validated release into Nyxian Extended.
+Add resumable compilation and immutable provenance, strengthen ABI/link verification, and integrate only a validated release into Nyxian Extended.

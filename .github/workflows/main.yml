@@ -1,13 +1,17 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes]
   pull_request:
     branches: [master]
   workflow_dispatch:
     inputs:
       full_build:
         description: 'Build the complete compiler (may exceed the hosted runner limit)'
+        type: boolean
+        default: false
+      modern_runtime_targets:
+        description: 'Experimental compiler-rt floors (fresh build only)'
         type: boolean
         default: false
 permissions:
@@ -38,6 +42,8 @@ jobs:
           ninja --version
           python3 --version
       - name: Build baseline toolchain
+        env:
+          MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
         shell: bash
         run: |
           set -euo pipefail

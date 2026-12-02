@@ -80,7 +80,7 @@ LLVM.xcframework:
 	$(call log_info,create llvm.a)
 	-rm -rf llvm.a
 	libtool -static -o llvm.a $(SWIFT_STATIC_LIBS)
-	xcrun lipo -verify_arch arm64 llvm.a
+	bash Scripts/verify-cmark.sh llvm.a
 	$(call log_info,bundling LLVM xcframework)
 	-rm -rf LLVM.xcframework
 	xcodebuild -create-xcframework -library "./llvm.a" -headers "Headers" -output LLVM.xcframework

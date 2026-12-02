@@ -29,4 +29,7 @@ if python3 Scripts/patch-lld.py "$tmp/unexpected.cpp"; then echo "Unexpected sou
 make -n all > "$tmp/build-plan.txt"
 make -n clean > "$tmp/clean-plan.txt"
 bash Scripts/build-swift-toolchain.sh --help >/dev/null
-echo "Phase 1 preflight passed (no compiler built)."
+bash -n Scripts/verify-cmark.sh
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-compiler-fixes.py
+grep -Fq -- '-DBUILTINS_arm64-apple-darwin_COMPILER_RT_FORCE_BUILD_BAREMETAL_MACHO_BUILTINS_ARCHS:STRING=' Scripts/swift-ios-toolchain-presets.ini
+echo "Phase 1 and 2 preflight passed (no compiler built)."
