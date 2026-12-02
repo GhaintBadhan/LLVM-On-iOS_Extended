@@ -38,3 +38,18 @@ wasmkit
 zlib
 llvm.a
 Headers/
+
+# Generated toolchain outputs (never commit binaries or build stamps)
+/SwiftToolchain/
+/SwiftToolchain-iphoneos/
+/SwiftToolchain.zip
+/.SwiftToolchain-iphoneos
+
+/.compiler-workspace/
+/compiler-source.log
+/compiler-build.log
+/LLVM-toolchain.tar.gz
+/LLVM-toolchain.tar.gz.sha256
+
+/release-manifest.json
+/verification-report.json

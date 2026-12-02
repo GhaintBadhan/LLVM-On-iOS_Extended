@@ -1,29 +1,66 @@
-# LLVM-On-iOS
-LLVM 21.x and Swift 6.x distribution for apple mobile devices without any complications. Originally made closed source for Nyxian, but published for the people to use instead, since ProjectNyxian made many useful modifications.
-## Building
+# LLVM-On-iOS Extended
 
-> [!WARNING]
-> This can take very long, We recommend that you use a 8 core CPU and 16GB RAM at minumum!
+A fork of [emexlab/LLVM-On-iOS](https://github.com/emexlab/LLVM-On-iOS), the build system for native iOS Swift, LLVM, Clang and LLD compiler infrastructure used by Nyxian. The compiler sources are fetched from upstream; this repository is not a complete compiler source tree.
 
-```bash
-git clone https://github.com/NyxianProject/LLVM-On-iOS.git
-cd LLVM-On-iOS
+## Baseline
+
+- Swift source tag: `swift-6.4.0-RELEASE` (the LLVM revision is selected by Swift's upstream checkout configuration).
+- Host for full builds: Apple Silicon macOS with Xcode and the iPhoneOS SDK, CMake, Ninja, Python 3, Git, zip/unzip and standard build tools.
+- Compiler host target: arm64 iPhoneOS; the inherited preset uses an iOS 16.0 deployment floor.
+- No compiler feature or version upgrades in Phase 1. SourceKit and Clangd remain disabled.
+
+## Build and check
+
+```sh
+git clone https://github.com/GhaintBadhan/LLVM-On-iOS_Extended.git
+cd LLVM-On-iOS_Extended
+make preflight
 make all
+make verify-swift-toolchain
 ```
 
-## Included
-- [x] CoreCompiler.framework
-    - [x] Easy to use ARC compatible abstraction over LLVM (CoreCompiler)
-    - [x] Incremental typechecking (CCKASTUnit)
-    - [x] Compiling C language files to object files (CCKCompiler)
-    - [x] Linking Object files to MachO (CCKLinker)
-    - [ ] C language file indexing
-    - [x] Easy clang invocation in-process (CCKProgramCompiler)
-    - [x] Easy linker invocation in-process (CCKProgramCompiler)
-    - [x] Swift compiler (CCKSwiftCompiler)
-    - [ ] Swift incremental typecheckin
-    - [ ] Easy to use multilanguage driver (C languages and Swift, produces all jobs)
+Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build to start one bounded compiler slice. See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
 
-## Todo
-- create a swift package for swift projects (kinda needs the following Todo aswell).
-- compile libffi for iOS (required for certain JIT operations)
+## Generated deliverables
+
+- `LLVM.xcframework` — static compiler archive and headers.
+- `CoreCompilerSupportLibs/` — compiler support dynamic libraries.
+- `SwiftToolchain.zip` — packaged native Swift/Clang toolchain.
+
+CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks validate archive shape and primary executable architecture/platform; full ABI, link and device tests remain required. Build artifacts are not production releases. Review upstream component licenses and any redistribution constraints before distributing binaries.
+
+`make clean` removes generated deliverables and keeps fetched sources and compiler intermediates. The iOS deployment floor is controlled by the Swift preset; the script's default mirrors it.
+
+## Phase 2: migrated Nyxian compiler fixes
+
+- Preserve the original Mach-O linker patch, mandatory CMark archives and working-directory correction.
+- Exclude standalone bare-metal Mach-O builtins while retaining ordinary Darwin builtins and code-generation targets.
+- Make native Darwin runtime linking wait for the LTO plugin.
+- Validate all 14 previously unresolved CMark definitions before assembling the XCFramework.
+- The default runtime profile keeps upstream deployment floors. `MODERN_RUNTIME_TARGETS=true make all` enables experimental compiler-rt floors (macOS 11.0 and iOS 15.0 for the migrated settings), without changing the Swift compiler's iOS 16.0 host target. Use separate fresh source/build workspaces for each profile.
+
+`make preflight` includes synthetic source fixtures; it does not replace a real compiler build or on-device tests.
+
+## Phase 4: compiler verification
+
+The completed-build job now verifies the XCFramework device slice, selected public headers, every native archive object, the 14 CMark symbols, primary executables, support dylibs, packaged compiler identity and a host-driven iOS CMark compile/link probe. It produces `verification-report.json` with hashes, dependency load commands and explicit limitations. Untagged ARM64 objects and bitcode are counted, not falsely certified as iOS. The host probe uses Xcode's clang and linker, not the embedded compiler; actual Swift/C-family compilation, LLD, full Nyxian ABI and device execution remain integration tests. See [verification plan](VERIFICATION.md).
+
+## Phase 5: permanent toolchain candidates
+
+Completed builds that pass Phase 4 gates create uniquely named draft GitHub releases with split assets, pinned SHA-256 manifests, source revisions, tracked patch digests, build environment and verification report. Restore uses an explicit release tag, source commit and manifest digest; old releases are not overwritten. Draft candidates are not production-approved, and GitHub draft assets are not inherently immutable. See [RELEASES.md](RELEASES.md).
+
+## Phase 7: Apple-focused code generation
+
+`baseline` explicitly preserves Swift 6.4's original ten LLVM backends. `apple-arm64` is an experimental AArch64-only profile for modern Apple silicon; it excludes x86, 32-bit ARM, WebAssembly and other backends. It does not remove SDKs or change the Swift version, deployment floor, compiler language features or runtime profile. Checkpoints, effective presets, and release manifests identify the backend profile. See [APPLE-OPTIMIZATION.md](APPLE-OPTIMIZATION.md).
+
+## Phase 8: coordinated compiler upgrades
+
+The default remains Swift 6.4.0. The optional `swift_release=swift-6.4.3-RELEASE` selects the reviewed Swift and matching Swift LLVM fork revisions (both report LLVM 21.1.6). The workflow pins and verifies both source commits and rejects incompatible checkpoint versions. Other sibling revisions are recorded in the final release manifest. See [COMPILER-UPGRADES.md](COMPILER-UPGRADES.md).
+
+## Phase 9: experimental language service builds
+
+The default remains `language_services=off`. Select `sourcekit`, `clangd`, or `both` only in a fresh workspace. The generated preset enables the upstream SourceKit in-process build and/or Clangd without XPC/remote indexing. Completed experimental builds must pass iPhoneOS binary and SourceKit public symbol checks. This is build infrastructure, not a certified editor integration or runnable service package. See [LANGUAGE-SERVICES.md](LANGUAGE-SERVICES.md).
+
+## Next milestones
+
+Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
