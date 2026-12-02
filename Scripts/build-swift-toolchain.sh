@@ -172,7 +172,7 @@ build_swift() {
 
     require_tool python3
     local effective_preset
-    effective_preset="$(python3 "${SCRIPT_DIR}/backend-profile.py" configure --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}" --profile "${LLVM_BACKEND_PROFILE:-baseline}" --preset "${SWIFT_PRESET_FILE}")"
+    effective_preset="$(python3 "${SCRIPT_DIR}/backend-profile.py" configure --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}" --profile "${LLVM_BACKEND_PROFILE:-baseline}" --language-profile "${LLVM_LANGUAGE_SERVICES:-off}" --preset "${SWIFT_PRESET_FILE}")"
     prepare_compiler_fixes
     patch_swift_cmake_triple
     refresh_cmark_ios_cache

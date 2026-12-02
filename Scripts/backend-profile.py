@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Keep code-generation backend selection explicit and checkpoint-compatible."""
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -22,11 +23,14 @@ def select_preset(source, profile):
     # Explicit option supported by the pinned Swift 6.4 driver. No CMake override.
     return source.replace(anchor, "llvm-targets-to-build=" + PROFILES[profile] + "\n" + anchor, 1)
 
-def configure(build_dir, source, profile):
+def configure(build_dir, source, profile, language_profile="off"):
     require(profile in PROFILES, "Unknown backend profile")
     stamp = build_dir / ".nyxian-backend-profile"
     generated = build_dir / ".nyxian-backend-preset.ini"
-    expected = select_preset(source, profile)
+    spec = importlib.util.spec_from_file_location("services", Path(__file__).with_name("language-services.py"))
+    services = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(services)
+    expected = services.configure(select_preset(source, profile), language_profile)
     if stamp.exists():
         require(stamp.read_text().strip() == profile, "Backend profile changed; use a fresh workspace")
         require(generated.is_file() and generated.read_text() == expected, "Generated preset changed; use a fresh workspace")
@@ -60,12 +64,13 @@ def main():
     parser.add_argument("mode", choices=("configure", "inventory"))
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--profile", choices=tuple(PROFILES), required=True)
+    parser.add_argument("--language-profile", choices=("off", "sourcekit", "clangd", "both"), default="off")
     parser.add_argument("--preset", type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     try:
         if args.mode == "configure":
-            print(configure(args.build_dir, args.preset.read_text(), args.profile))
+            print(configure(args.build_dir, args.preset.read_text(), args.profile, args.language_profile))
         else:
             targets = inventory(args.build_dir, args.profile)
             report = json.loads(args.report.read_text())

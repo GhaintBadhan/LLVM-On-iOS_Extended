@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -20,6 +20,11 @@ on:
         type: choice
         options: [swift-6.4.0-RELEASE, swift-6.4.3-RELEASE]
         default: swift-6.4.0-RELEASE
+      language_services:
+        description: 'Experimental language service build; off preserves baseline'
+        type: choice
+        options: ['off', sourcekit, clangd, both]
+        default: 'off'
       backend_profile:
         description: 'baseline preserves all original backends; apple-arm64 is experimental'
         type: choice
@@ -61,6 +66,7 @@ jobs:
     env:
       RUNNER_IMAGE: ${{ inputs.runner_image }}
       LLVM_BACKEND_PROFILE: ${{ inputs.backend_profile }}
+      LLVM_LANGUAGE_SERVICES: ${{ inputs.language_services }}
       SWIFT_BRANCH: ${{ inputs.swift_release }}
       MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
@@ -77,6 +83,7 @@ jobs:
           test "$(uname -m)" = arm64
           python3 Scripts/compiler-version.py select --tag "$SWIFT_BRANCH"
           [[ "$LLVM_BACKEND_PROFILE" == baseline || "$LLVM_BACKEND_PROFILE" == apple-arm64 ]]
+          [[ "$LLVM_LANGUAGE_SERVICES" =~ ^(off|sourcekit|clangd|both)$ ]]
           [[ "$SLICE_MINUTES" =~ ^[0-9]+$ && "$MAX_ACTIONS" =~ ^[0-9]+$ ]]
           (( 10#$SLICE_MINUTES >= 5 && 10#$SLICE_MINUTES <= 210 && 10#$MAX_ACTIONS >= 1 && 10#$MAX_ACTIONS <= 1000 ))
           xcodebuild -version
@@ -145,6 +152,7 @@ jobs:
           python3 Scripts/compiler-version.py check --tag "$SWIFT_BRANCH" --workspace .
           python3 Scripts/verify-toolchain.py --root . --report ../verification-report.json
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --report ../verification-report.json
+          python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           bash Scripts/host-link-probe.sh . ../verification-report.json
           tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
           cd ..

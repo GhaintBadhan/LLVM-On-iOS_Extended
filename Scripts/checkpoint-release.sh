@@ -10,6 +10,7 @@ fingerprint="$dir/current-compatibility.txt"
 {
   printf 'format=1\ncommit=%s\nworkspace=%s\nhome=%s\nruntime_profile=%s\n' "$GITHUB_SHA" "$root" "$HOME" "$MODERN_RUNTIME_TARGETS"
   printf 'backend_profile=%s\nswift_release=%s\n' "${LLVM_BACKEND_PROFILE:-baseline}" "${SWIFT_BRANCH:-swift-6.4.0-RELEASE}"
+  printf 'language_services=%s\n' "${LLVM_LANGUAGE_SERVICES:-off}"
   printf 'runner=%s\nimage_os=%s\nimage_version=%s\n' "$RUNNER_OS/$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
   uname -m
   sw_vers

@@ -57,6 +57,10 @@ Completed builds that pass Phase 4 gates create uniquely named draft GitHub rele
 
 The default remains Swift 6.4.0. The optional `swift_release=swift-6.4.3-RELEASE` selects the reviewed Swift and matching Swift LLVM fork revisions (both report LLVM 21.1.6). The workflow pins and verifies both source commits and rejects incompatible checkpoint versions. Other sibling revisions are recorded in the final release manifest. See [COMPILER-UPGRADES.md](COMPILER-UPGRADES.md).
 
+## Phase 9: experimental language service builds
+
+The default remains `language_services=off`. Select `sourcekit`, `clangd`, or `both` only in a fresh workspace. The generated preset enables the upstream SourceKit in-process build and/or Clangd without XPC/remote indexing. Completed experimental builds must pass iPhoneOS binary and SourceKit public symbol checks. This is build infrastructure, not a certified editor integration or runnable service package. See [LANGUAGE-SERVICES.md](LANGUAGE-SERVICES.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.

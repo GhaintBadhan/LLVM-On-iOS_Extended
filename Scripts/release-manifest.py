@@ -53,6 +53,9 @@ def create(directory, root, tag, commit, repository, profile):
             "Backend verification profile mismatch")
     require(set(report.get("configured_llvm_backends", {})) == {"llvm-macosx-arm64", "llvm-iphoneos-arm64"},
             "Missing backend configuration inventory")
+    language_profile = os.environ.get("LLVM_LANGUAGE_SERVICES", "off")
+    require(language_profile in ("off", "sourcekit", "clangd", "both") and report.get("language_service_profile") == language_profile,
+            "Language service verification profile mismatch")
     swift_tag = os.environ.get("SWIFT_BRANCH", "swift-6.4.0-RELEASE")
     versions = json.loads((root / "Scripts/compiler-versions.json").read_text())
     require(swift_tag in versions, "Unreviewed Swift release")
@@ -74,7 +77,7 @@ def create(directory, root, tag, commit, repository, profile):
         require(sources[name]["commit"] == version[name], "Locked compiler revision mismatch: " + name)
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
@@ -82,6 +85,9 @@ def create(directory, root, tag, commit, repository, profile):
         "architecture": "arm64", "compiler_deployment_floor": "16.0",
         "modern_runtime_targets": profile == "true",
         "backend_profile": backend_profile,
+        "language_service_profile": language_profile,
+        "language_services_device_test": "not tested",
+        "language_services_packaging": "not certified",
         "configured_llvm_backends": report["configured_llvm_backends"],
         "effective_preset_sha256": digest(root / "build/LLVMClangSwift_iphoneos/.nyxian-backend-preset.ini"),
         "build_environment": {
