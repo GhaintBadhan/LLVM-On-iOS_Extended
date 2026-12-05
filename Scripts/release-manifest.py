@@ -52,6 +52,9 @@ def create(directory, root, tag, commit, repository, profile):
             "Missing or failed runtime dependency audit")
     require(report["runtime_dependencies"].get("device_dependency_closure") == "not certified",
             "Unexpected runtime certification")
+    require(report.get("sdk_platforms", {}).get("status") == "required iOS host SDK probes passed",
+            "Missing or failed SDK/platform audit")
+    require(report["sdk_platforms"].get("embedded_compiler") == "not tested", "Unexpected embedded compiler claim")
     backend_profile = os.environ.get("LLVM_BACKEND_PROFILE", "baseline")
     require(backend_profile in ("baseline", "apple-arm64") and report.get("backend_profile") == backend_profile,
             "Backend verification profile mismatch")
@@ -81,7 +84,7 @@ def create(directory, root, tag, commit, repository, profile):
         require(sources[name]["commit"] == version[name], "Locked compiler revision mismatch: " + name)
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py", "Scripts/complete-toolchain.py", "Scripts/runtime-dependencies.py")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py", "Scripts/complete-toolchain.py", "Scripts/runtime-dependencies.py", "Scripts/sdk-platforms.py")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
@@ -106,6 +109,8 @@ def create(directory, root, tag, commit, repository, profile):
             "cmake": run("cmake", "--version"), "ninja": run("ninja", "--version"),
         },
         "sources": sources, "config_sha256": config,
+        "sdk_platform_audit": report["sdk_platforms"]["status"],
+        "sdk_platform_results": {name: item["status"] for name, item in report["sdk_platforms"]["targets"].items()},
         "runtime_dependency_audit": report["runtime_dependencies"]["status"],
         "device_dependency_closure": "not certified",
         "verification": report["status"],
