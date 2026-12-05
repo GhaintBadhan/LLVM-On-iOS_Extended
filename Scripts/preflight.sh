@@ -56,4 +56,11 @@ assert '"compiler_deployment_floor": "17.0"' in Path("Scripts/release-manifest.p
 assert 'FLOOR = 17 << 16' in Path("Scripts/runtime-dependencies.py").read_text()
 print("iOS 17 host deployment checks passed")
 PY
-echo "Phase 1 through 13 completion preflight passed (no compiler built)."
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/component-snapshot.py test
+make -n assemble-existing package-existing > "$tmp/assembly-plan.txt"
+if grep -Eq 'build-swift-toolchain\.sh (fetch|build)|utils/build-script|ninja ' "$tmp/assembly-plan.txt"; then
+    echo "Assembly must never fetch or compile the toolchain"; exit 1
+fi
+grep -Fq 'libtool -static' "$tmp/assembly-plan.txt"
+grep -Fq 'xcodebuild -create-xcframework' "$tmp/assembly-plan.txt"
+echo "Modular V2 assembly separation and component fixtures passed (no compiler built)."
