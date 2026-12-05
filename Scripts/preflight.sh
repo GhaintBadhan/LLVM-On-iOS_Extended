@@ -63,4 +63,14 @@ if grep -Eq 'build-swift-toolchain\.sh (fetch|build)|utils/build-script|ninja ' 
 fi
 grep -Fq 'libtool -static' "$tmp/assembly-plan.txt"
 grep -Fq 'xcodebuild -create-xcframework' "$tmp/assembly-plan.txt"
-echo "Modular V2 assembly separation and component fixtures passed (no compiler built)."
+bash -n Scripts/component-release.sh
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/component-transport.py test
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/device-acceptance.py test
+python3 - <<'PY'
+from pathlib import Path
+for name in ('reassemble-components.py','component-transport.py','device-acceptance.py'):
+    p = Path('Scripts') / name
+    compile(p.read_text(), str(p), 'exec')
+print('New assembly orchestration syntax checked')
+PY
+echo "Modular V2 completion preflight passed (no compiler or device built)."
