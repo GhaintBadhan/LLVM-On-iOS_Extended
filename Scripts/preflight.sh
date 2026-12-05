@@ -47,7 +47,15 @@ PYTHONDONTWRITEBYTECODE=1 python3 Scripts/complete-toolchain.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/runtime-dependencies.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/sdk-platforms.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/swiftpm-compatibility.py test
-echo "Phase 1 through 13 preflight passed (no compiler built)."
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/build-native-swiftpm.py test
+python3 - <<'PY'
+from pathlib import Path
+assert 'arm64-apple-ios17.0' in Path("Scripts/host-link-probe.sh").read_text()
+assert '"compiler_deployment_floor": "17.0"' in Path("Scripts/release-manifest.py").read_text()
+assert 'FLOOR = 17 << 16' in Path("Scripts/runtime-dependencies.py").read_text()
+print("iOS 17 host deployment checks passed")
+PY
+echo "Phase 1 through 13 completion preflight passed (no compiler built)."
 , make, re.M).group(1) == floor
 assert 'IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-' + floor + '}"' in script, 'iOS deployment defaults diverge'
 assert 'ROOT := $(CURDIR)' in make
