@@ -45,4 +45,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-language-services.py
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/complete-toolchain.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/runtime-dependencies.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/sdk-platforms.py test
-echo "Phase 1 through 12 preflight passed (no compiler built)."
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/swiftpm-compatibility.py test
+echo "Phase 1 through 13 preflight passed (no compiler built)."
