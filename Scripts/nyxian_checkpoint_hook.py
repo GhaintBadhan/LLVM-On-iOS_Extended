@@ -65,9 +65,12 @@ def _perform(key, fn, *args, **kwargs):
         print("NYXIAN REUSE: " + key, flush=True)
         _cursor += 1
         return None
-    if _new >= int(os.environ["NYXIAN_CHECKPOINT_MAX_ACTIONS"]):
+    stop = os.environ.get("NYXIAN_STOP_AFTER_ACTION", "")
+    # Only stop after a newly completed exact action; never skip prerequisites.
+    if _new >= int(os.environ["NYXIAN_CHECKPOINT_MAX_ACTIONS"]) or (stop and _new > 0 and data[-1] == stop):
         _write(os.environ["NYXIAN_CHECKPOINT_STATUS"],
                {"reason": "completed-action-boundary", "next_action": key,
+                "last_completed_action": data[-1] if data else None,
                 "completed_actions": len(data)})
         print("NYXIAN CHECKPOINT before: " + key, flush=True)
         raise Pause()
