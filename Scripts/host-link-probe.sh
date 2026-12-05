@@ -23,7 +23,7 @@ int main(void) {
     return 0;
 }
 C
-xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$sdk" \
+xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -isysroot "$sdk" \
   "$tmp/cmark.c" "$archive" -Wl,-undefined,error -lc++ -lz -o "$tmp/cmark-probe"
 python3 - "$root" "$report" "$tmp/cmark-probe" <<'PY'
 import importlib.util, json, pathlib, sys
