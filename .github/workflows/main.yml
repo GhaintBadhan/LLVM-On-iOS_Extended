@@ -15,6 +15,10 @@ on:
         description: 'Run one bounded compiler slice (checkpoint or complete)'
         type: boolean
         default: false
+      native_swiftpm:
+        description: 'Experimental separate iOS 17 SwiftPM library cross-build (fresh source workspace)'
+        type: boolean
+        default: false
       swift_release:
         description: 'Reviewed coordinated Swift/LLVM source pair; 6.4.3 experimental'
         type: choice
@@ -70,6 +74,34 @@ jobs:
         with:
           name: swiftpm-host-report
           path: swiftpm-host-report.json
+          if-no-files-found: warn
+  native-swiftpm:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.native_swiftpm }}
+    needs: [preflight, swiftpm-host-probe]
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 180
+    env:
+      SWIFT_BRANCH: ${{ inputs.swift_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch reviewed Swift release siblings
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir .swiftpm-workspace
+          git archive HEAD Makefile Scripts | tar -xf - -C .swiftpm-workspace
+          make -C .swiftpm-workspace swift
+      - name: Cross-build SwiftPM libraries for iPhoneOS
+        run: python3 Scripts/build-native-swiftpm.py build --workspace .swiftpm-workspace --output native-swiftpm-output --tag "$SWIFT_BRANCH"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: native-swiftpm-library-candidates
+          path: |
+            native-swiftpm-output/report.json
+            native-swiftpm-output/products/
           if-no-files-found: warn
   build-llvm:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build }}
