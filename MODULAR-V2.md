@@ -53,3 +53,27 @@ Run all applicable verification gates again; some original workflow checks (sour
 6. Rebuild Nyxian with the validated toolchain and test self-hosting and Velora regression.
 
 This step adds real assembly separation and snapshot integrity, not independent native component builds or device certification. Existing master, earlier phases and installed Nyxian are unchanged.
+
+
+## Steps 4–9 cumulative implementation
+
+The completion branch adds opt-in durable component releases, exact driver action boundaries, checkpoint digest pins, source-free reassembly and a candidate-bound device acceptance record. The original build and existing installed toolchain remain the rollback path. No arbitrary independent CMake product configuration or cross-cohort build-cache import is enabled.
+
+| Step | Implemented | Real validation required |
+|---|---|---|
+| 4 | Split component transport; draft release save and exact pinned restore | Real remote save/restore and disk budget |
+| 5 | Ordered Swift driver action boundaries; replay existing prerequisite ledger | Verify actual action sequence and checkpoints |
+| 6 | Component-sized build invocations within the same compatible checkpoint chain | Independent product build/cache extraction still requires real action and Ninja dependency audit |
+| 7 | Reuse completed actions and Ninja state under exact workspace/environment/commit identity; assembly-only restore | Cross-revision cache invalidation and independent component reuse not enabled |
+| 8 | Dedicated assembly-only workflow, applicable host checks, candidate archive hash | Real native artifact reassembly and CoreCompiler consumer ABI |
+| 9 | Candidate-bound core/full device test checklist, including Nyxian self-build and Velora | Human device execution and acceptance |
+
+### Workflow usage
+
+- Build with `full_build=true`, fresh checkpoint chain, matching Xcode runner and baseline configuration. Use `max_actions=1` for one new driver action per slice, or set `stop_after_action` to an exact action key observed in the driver log (for example `impl:iphoneos-arm64-llvm-build` if that key is actually emitted). All preceding actions still execute or replay in order. If the key is absent, the normal action/time limit applies; no dependency is bypassed.
+- Continue with the identical commit, runner and configuration, the previous `checkpoint_tag` and optionally the externally recorded `checkpoint_pin`. No cross-revision checkpoint reuse is supported.
+- Set `save_components=true` on the final build slice to additionally create a draft component release after the verified full candidate release. This can consume substantial extra disk space and upload time. It is off by default and never replaces a prior candidate. Component stores currently require a complete verified build; partially completed work is protected by the existing checkpoint chain, not by component releases.
+- To restore and assemble without compiler recompilation, dispatch the exact same producer commit with `full_build=false`, `native_swiftpm=false`, the component draft tag and its transport SHA-256 pin. The assembly job requires matching Xcode and iPhoneOS SDK version/build. It checks every downloaded asset, reconstructs regular bytes and relative symlinks from the pinned manifest, restores to a fresh tree, and reruns the applicable verification gates. Source/CMake provenance is inherited, not independently rechecked. The result is an Actions artifact, not a production release.
+- Create a device acceptance record with `python3 Scripts/device-acceptance.py template --pin CANDIDATE_SHA256 --profile core --file device-results.json`. Record actual device model, iOS version, Nyxian revision and results with notes; use `verify` with the same pin to check completeness. The full profile additionally includes SwiftPM, language services and debugger tests. These are human-reported observations, not independent verification or automatic production approval.
+
+Use fresh builds and keep all known-good artifacts. No Phase 14 or production installation is authorized merely by these fixture tests.
