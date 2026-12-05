@@ -107,12 +107,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch reviewed Swift release siblings
+        env:
+          SOURCE_FETCH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
           mkdir .swiftpm-workspace
           git archive HEAD Makefile Scripts | tar -xf - -C .swiftpm-workspace
-          make -C .swiftpm-workspace swift
+          python3 Scripts/source-fetch.py --workspace .swiftpm-workspace --tag "$SWIFT_BRANCH"
       - name: Cross-build SwiftPM libraries for iPhoneOS
         run: python3 Scripts/build-native-swiftpm.py build --workspace .swiftpm-workspace --output native-swiftpm-output --tag "$SWIFT_BRANCH"
       - uses: actions/upload-artifact@v4
@@ -210,13 +212,15 @@ jobs:
         run: bash Scripts/checkpoint-release.sh restore
       - name: Fetch sources into isolated workspace
         if: ${{ inputs.checkpoint_tag == '' }}
+        env:
+          SOURCE_FETCH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           test ! -e .compiler-workspace
           mkdir .compiler-workspace
           git archive HEAD Makefile Scripts | tar -xf - -C .compiler-workspace
-          make -C .compiler-workspace swift 2>&1 | tee compiler-source.log
+          python3 Scripts/source-fetch.py --workspace .compiler-workspace --tag "$SWIFT_BRANCH" 2>&1 | tee compiler-source.log
       - name: Build compiler slice
         id: compiler
         shell: bash
