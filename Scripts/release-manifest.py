@@ -92,7 +92,7 @@ def create(directory, root, tag, commit, repository, profile):
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
         "swift_source_tag": swift_tag, "llvm_source_version": version["llvm_version"], "host_platform": "iphoneos",
-        "architecture": "arm64", "compiler_deployment_floor": "16.0",
+        "architecture": "arm64", "compiler_deployment_floor": "17.0",
         "modern_runtime_targets": profile == "true",
         "backend_profile": backend_profile,
         "language_service_profile": language_profile,
