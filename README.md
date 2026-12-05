@@ -73,6 +73,10 @@ Completed compiler candidates now undergo a recursive native Mach-O dependency a
 
 The candidate workflow validates SDK metadata, architecture, deployment limits and resource inventory, and runs Xcode-host C, C++, Objective-C, Objective-C++ and Swift compile/link probes for available Apple SDKs. iOS at the inherited 16.0 floor is the required gate; other targets are reported independently. No SDK is bundled, and host probes do not certify the embedded iOS compiler. See [SDK and platform validation](SDK-PLATFORMS.md).
 
+## Phase 13: SwiftPM compatibility groundwork
+
+An offline graph planner inventories trusted, evaluated package manifests, local source dependencies, products, target ordering, resource paths and local XCFramework metadata. Unsupported remote dependencies, plugins, macros, settings and binary integration needs are reported rather than silently treated as buildable. A separate host SwiftPM fixture builds and runs a local mixed C/Swift dependency with a resource bundle. This does not install or certify native SwiftPM. See [SwiftPM compatibility](SWIFTPM-COMPATIBILITY.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
