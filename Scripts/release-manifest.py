@@ -55,6 +55,9 @@ def create(directory, root, tag, commit, repository, profile):
     require(report.get("sdk_platforms", {}).get("status") == "required iOS host SDK probes passed",
             "Missing or failed SDK/platform audit")
     require(report["sdk_platforms"].get("embedded_compiler") == "not tested", "Unexpected embedded compiler claim")
+    require(report.get("swiftpm_compatibility", {}).get("status") == "host local package fixture passed",
+            "Missing or failed host SwiftPM compatibility probe")
+    require(report["swiftpm_compatibility"].get("native_swiftpm") == "not tested", "Unexpected native SwiftPM claim")
     backend_profile = os.environ.get("LLVM_BACKEND_PROFILE", "baseline")
     require(backend_profile in ("baseline", "apple-arm64") and report.get("backend_profile") == backend_profile,
             "Backend verification profile mismatch")
@@ -84,7 +87,7 @@ def create(directory, root, tag, commit, repository, profile):
         require(sources[name]["commit"] == version[name], "Locked compiler revision mismatch: " + name)
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py", "Scripts/complete-toolchain.py", "Scripts/runtime-dependencies.py", "Scripts/sdk-platforms.py")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py", "Scripts/complete-toolchain.py", "Scripts/runtime-dependencies.py", "Scripts/sdk-platforms.py", "Scripts/swiftpm-compatibility.py")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
@@ -109,6 +112,8 @@ def create(directory, root, tag, commit, repository, profile):
             "cmake": run("cmake", "--version"), "ninja": run("ninja", "--version"),
         },
         "sources": sources, "config_sha256": config,
+        "swiftpm_host_probe": report["swiftpm_compatibility"]["status"],
+        "native_swiftpm": "not tested",
         "sdk_platform_audit": report["sdk_platforms"]["status"],
         "sdk_platform_results": {name: item["status"] for name, item in report["sdk_platforms"]["targets"].items()},
         "runtime_dependency_audit": report["runtime_dependencies"]["status"],
