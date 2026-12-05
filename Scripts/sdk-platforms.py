@@ -13,8 +13,8 @@ import tempfile
 # SDK, SDKSettings SupportedTargets key, architecture, Mach-O platform, OS,
 # desired minimum deployment version, target environment.
 TARGETS = {
-    "ios": ("iphoneos", "iphoneos", "arm64", 2, "ios", "16.0", ""),
-    "ios-simulator": ("iphonesimulator", "iphonesimulator", "arm64", 7, "ios", "16.0", "-simulator"),
+    "ios": ("iphoneos", "iphoneos", "arm64", 2, "ios", "17.0", ""),
+    "ios-simulator": ("iphonesimulator", "iphonesimulator", "arm64", 7, "ios", "17.0", "-simulator"),
     "macos": ("macosx", "macosx", "arm64", 1, "macos", "13.0", ""),
     "tvos": ("appletvos", "appletvos", "arm64", 3, "tvos", "16.0", ""),
     "tvos-simulator": ("appletvsimulator", "appletvsimulator", "arm64", 8, "tvos", "16.0", "-simulator"),
@@ -198,10 +198,10 @@ def selftest():
         p = sdk / "SDKSettings.json"
         p.write_text(json.dumps(settings))
         info = sdk_info(sdk, "ios", "27.2.0")
-        assert info["triple"] == "arm64-apple-ios16.0" and not info["deployment_raised"]
+        assert info["triple"] == "arm64-apple-ios17.0" and not info["deployment_raised"]
         reject(lambda: sdk_info(sdk, "ios-simulator"))
         reject(lambda: sdk_info(sdk, "ios", "27.1"))
-        settings["SupportedTargets"]["iphoneos"]["MinimumDeploymentTarget"] = "17.0"
+        settings["SupportedTargets"]["iphoneos"]["MinimumDeploymentTarget"] = "18.0"
         p.write_text(json.dumps(settings))
         assert sdk_info(sdk, "ios")["deployment_raised"]
         settings["SupportedTargets"]["iphoneos"]["Archs"] = ["x86_64"]
@@ -212,7 +212,7 @@ def selftest():
              "SupportedTargets":{"watchos":{"Archs":["arm64_32"],"MinimumDeploymentTarget":"9.0"}}}))
         assert sdk_info(sdk, "watchos")["triple"] == "arm64_32-apple-watchos9.0"
         exe = root / "probe"
-        for arch, platform, deployment, magic in (("arm64",2,"16.0",0xfeedfacf),("arm64_32",4,"9.0",0xfeedface)):
+        for arch, platform, deployment, magic in (("arm64",2,"17.0",0xfeedfacf),("arm64_32",4,"9.0",0xfeedface)):
             n = ver(deployment)[0] << 16
             cmd = struct.pack("<6I",0x32,24,platform,n,n,0)
             header = struct.pack("<7I",magic,CPU[arch],0,2,1,len(cmd),0)
