@@ -61,6 +61,10 @@ The default remains Swift 6.4.0. The optional `swift_release=swift-6.4.3-RELEASE
 
 The default remains `language_services=off`. Select `sourcekit`, `clangd`, or `both` only in a fresh workspace. The generated preset enables the upstream SourceKit in-process build and/or Clangd without XPC/remote indexing. Completed experimental builds must pass iPhoneOS binary and SourceKit public symbol checks. This is build infrastructure, not a certified editor integration or runnable service package. See [LANGUAGE-SERVICES.md](LANGUAGE-SERVICES.md).
 
+## Phase 10: toolchain completeness
+
+The completion branch stages and checks Swift drivers, Clang/Clang++, Mach-O LLD, archive and object utilities, profiling utilities and Clang resource headers. Missing tools are recovered only from native iPhoneOS build outputs or supported driver aliases; incompatible or missing executables block packaging. When requested, Clangd and the SourceKit library/framework are staged in the toolchain; the completed-build verification compares selected packaged bytes against installed files. SDKs, runtime dependency closure, signing, SourceKit/Clangd device transport, actual on-device execution and the Nyxian ABI remain separate validation requirements. See [toolchain completeness](TOOLCHAIN-COMPLETENESS.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
