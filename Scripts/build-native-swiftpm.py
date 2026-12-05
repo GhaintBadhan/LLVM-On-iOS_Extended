@@ -29,7 +29,7 @@ def require(ok, message):
 def run(args, env=None, capture=True):
     print("+", " ".join(map(str, args)), flush=True)
     p = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE if capture else None,
-                       stderr=subprocess.STDOUT if capture else None, check=True)
+                       stderr=None, check=True)
     return p.stdout.strip() if capture else ""
 
 def provenance(root, tag):
