@@ -54,6 +54,7 @@ def inspect(path, kind):
                 if cmd == 0xd:
                     require(out["id"] is None, "Multiple dylib install names")
                     out["id"] = name
+                    out["id_current_version"], out["id_compatibility_version"] = struct.unpack_from("<II", raw, 16)
                 else:
                     current, compat = struct.unpack_from("<II", raw, 16)
                     out["loads"].append({"name": name, "kind": LOADS[cmd],
@@ -147,6 +148,9 @@ def audit(root, entries, archive=None, consumer=False):
             escaping = any(contained(root, x) is None for x in possible)
             if paths:
                 target = paths[0]
+                target_info = inspect(target.resolve(), v.MH_DYLIB)
+                if target_info["id_current_version"] < dep["compatibility_version"]:
+                    issue(path, name, "error", "local dylib current version below required compatibility version")
                 edges.append({"from": label(path), "name": name, "resolution": label(target), "kind": dep["kind"]})
                 visit(target, executable, rpaths, active | {real})
                 if len({p.resolve() for p in paths}) > 1:
@@ -206,17 +210,17 @@ def verify(root, profile):
     return result
 
 def selftest():
-    def padded(cmd, string, fixed):
+    def padded(cmd, string, fixed, current=0x10000, compat=0x10000):
         data = string.encode() + b"\0"
         size = (fixed + len(data) + 7) & ~7
         raw = struct.pack("<III", cmd, size, fixed)
         if fixed == 24:
-            raw += struct.pack("<III", 0, 0x10000, 0x10000)
+            raw += struct.pack("<III", 0, current, compat)
         return (raw + data).ljust(size, b"\0")
-    def mach(path, kind, loads=(), rpaths=(), floor=FLOOR, platform=2):
+    def mach(path, kind, loads=(), rpaths=(), floor=FLOOR, platform=2, dylib_current=0x10000):
         cmds = [struct.pack("<6I", 0x32, 24, platform, floor, floor, 0)]
         if kind == v.MH_DYLIB:
-            cmds.append(padded(0xd, "@rpath/" + path.name, 24))
+            cmds.append(padded(0xd, "@rpath/" + path.name, 24, current=dylib_current))
         cmds += [padded(cmd, name, 24) for cmd, name in loads]
         cmds += [padded(0x8000001c, rp, 12) for rp in rpaths]
         data = b"".join(cmds)
@@ -245,6 +249,8 @@ def selftest():
         mach(b, v.MH_DYLIB, [(0xc, "@rpath/missing.dylib")])
         assert audit(root, entries)["issues"][0]["severity"] == "error"
         reject(lambda: audit(root, entries, archive))
+        mach(b, v.MH_DYLIB, dylib_current=0)
+        assert any("compatibility version" in i["reason"] for i in audit(root, entries)["issues"])
         mach(b, v.MH_DYLIB, floor=17 << 16)
         reject(lambda: audit(root, entries))
         mach(b, v.MH_DYLIB, platform=1)
