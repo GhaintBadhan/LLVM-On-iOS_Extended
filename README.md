@@ -6,7 +6,7 @@ A fork of [emexlab/LLVM-On-iOS](https://github.com/emexlab/LLVM-On-iOS), the bui
 
 - Swift source tag: `swift-6.4.0-RELEASE` (the LLVM revision is selected by Swift's upstream checkout configuration).
 - Host for full builds: Apple Silicon macOS with Xcode and the iPhoneOS SDK, CMake, Ninja, Python 3, Git, zip/unzip and standard build tools.
-- Compiler host target: arm64 iPhoneOS; the inherited preset uses an iOS 16.0 deployment floor.
+- Compiler host target: arm64 iPhoneOS; the current preset uses an iOS 17.0 deployment floor.
 - No compiler feature or version upgrades in Phase 1. SourceKit and Clangd remain disabled.
 
 ## Build and check
@@ -37,7 +37,7 @@ CoreCompiler's integration wrapper lives in Nyxian Extended. The initial checks 
 - Exclude standalone bare-metal Mach-O builtins while retaining ordinary Darwin builtins and code-generation targets.
 - Make native Darwin runtime linking wait for the LTO plugin.
 - Validate all 14 previously unresolved CMark definitions before assembling the XCFramework.
-- The default runtime profile keeps upstream deployment floors. `MODERN_RUNTIME_TARGETS=true make all` enables experimental compiler-rt floors (macOS 11.0 and iOS 15.0 for the migrated settings), without changing the Swift compiler's iOS 16.0 host target. Use separate fresh source/build workspaces for each profile.
+- The default runtime profile keeps upstream deployment floors. `MODERN_RUNTIME_TARGETS=true make all` enables experimental compiler-rt floors (macOS 11.0 and iOS 15.0 for the migrated settings), without changing the Swift compiler's iOS 17.0 host target. Use separate fresh source/build workspaces for each profile.
 
 `make preflight` includes synthetic source fixtures; it does not replace a real compiler build or on-device tests.
 
@@ -71,11 +71,15 @@ Completed compiler candidates now undergo a recursive native Mach-O dependency a
 
 ## Phase 12: external SDK and platform validation
 
-The candidate workflow validates SDK metadata, architecture, deployment limits and resource inventory, and runs Xcode-host C, C++, Objective-C, Objective-C++ and Swift compile/link probes for available Apple SDKs. iOS at the inherited 16.0 floor is the required gate; other targets are reported independently. No SDK is bundled, and host probes do not certify the embedded iOS compiler. See [SDK and platform validation](SDK-PLATFORMS.md).
+The candidate workflow validates SDK metadata, architecture, deployment limits and resource inventory, and runs Xcode-host C, C++, Objective-C, Objective-C++ and Swift compile/link probes for available Apple SDKs. iOS at the updated 17.0 floor is the required gate; other targets are reported independently. No SDK is bundled, and host probes do not certify the embedded iOS compiler. See [SDK and platform validation](SDK-PLATFORMS.md).
 
 ## Phase 13: SwiftPM compatibility groundwork
 
 An offline graph planner inventories trusted, evaluated package manifests, local source dependencies, products, target ordering, resource paths and local XCFramework metadata. Unsupported remote dependencies, plugins, macros, settings and binary integration needs are reported rather than silently treated as buildable. A separate host SwiftPM fixture builds and runs a local mixed C/Swift dependency with a resource bundle. This does not install or certify native SwiftPM. See [SwiftPM compatibility](SWIFTPM-COMPATIBILITY.md).
+
+## Phase 13 completion revision
+
+The producer host deployment floor is now iOS 17.0, consistently across the Makefile, Swift preset, linker probe, runtime audit, SDK host probes and release metadata. Existing checkpoints cannot be reused across this change. A separately selectable native SwiftPM library experiment uses the reviewed Swift release siblings and matching Xcode host Swift compiler to cross-build PackageDescription, SwiftPMDataModel and SwiftPM, recording native Mach-O and source provenance. It does not claim successful device execution or integrate these libraries into Nyxian automatically. See [phase completion audit](PHASE-13-COMPLETION.md).
 
 ## Next milestones
 
