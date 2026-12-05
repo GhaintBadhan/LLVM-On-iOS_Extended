@@ -90,6 +90,8 @@ def plan(workspace, root_package, manifests):
         data = manifests[k]
         manifest = inside(workspace, p / "Package.swift")
         require(manifest.is_file(), "Missing Package.swift")
+        if list(p.glob("Package@swift-*.swift")):
+            block(p, None, "Version-specific manifests require selected-manifest provenance")
         package = {"name": data["name"], "manifest_sha256": sha(manifest), "tools_version": data["toolsVersion"],
                    "platforms": data.get("platforms", []), "products": {}, "local_dependencies": {}}
         packages[k] = package
@@ -258,11 +260,13 @@ def selftest():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("test","plan","host-probe"))
+    p.add_argument("mode", choices=("test","plan","export","host-probe","verify"))
     p.add_argument("--workspace", type=Path)
     p.add_argument("--package", type=Path)
     p.add_argument("--manifests", type=Path, help="JSON map of workspace-relative package paths to dump-package objects")
     p.add_argument("--swift", default="swift")
+    p.add_argument("--trusted-manifests", action="store_true", help="Explicit permission to execute Package.swift on host")
+    p.add_argument("--root", type=Path, help="Completed compiler workspace for verify")
     p.add_argument("--report", type=Path)
     a = p.parse_args()
     try:
@@ -271,15 +275,35 @@ def main():
             return
         if a.mode == "host-probe":
             result = host_probe(a.swift)
+        elif a.mode == "verify":
+            require(a.root and a.report, "verify requires --root and --report")
+            report = json.loads(a.report.read_text())
+            try:
+                result = host_probe(a.swift)
+            except (ValueError,OSError,KeyError,TypeError,subprocess.TimeoutExpired) as e:
+                result = {"status":"host local package fixture failed","error":str(e),"native_swiftpm":"not tested"}
+            installed = a.root / "SwiftToolchain-iphoneos"
+            result["candidate_swiftpm_files"] = sorted(str(p.relative_to(installed)) for p in installed.rglob("*") if p.is_file() and (p.name in ("swift-package","swift-build","swift-run","swift-test") or p.name.startswith(("libPackageDescription","libPackagePlugin"))))
+            result["candidate_swiftpm_files_status"] = "inventory only; native ABI, execution and completeness not certified"
+            report["swiftpm_compatibility"] = result
+            a.report.write_text(json.dumps(report,indent=2)+"\n")
+            require(result["status"] == "host local package fixture passed", "Host SwiftPM fixture failed; inspect report")
+            print("Host SwiftPM fixture passed; native SwiftPM remains untested.")
+            return
+        elif a.mode == "export":
+            require(a.workspace and a.package and a.trusted_manifests, "export requires workspace, package and explicit --trusted-manifests")
+            workspace = a.workspace.resolve()
+            result = {}
+            collect(workspace, workspace / a.package, a.swift, result)
         else:
             require(a.workspace and a.package and a.manifests, "plan requires workspace, package and evaluated manifests")
-            result = plan(a.workspace, a.package, json.loads(a.manifests.read_text()))
+            result = plan(a.workspace, a.workspace / a.package, json.loads(a.manifests.read_text()))
         output = json.dumps(result, indent=2) + "\n"
         if a.report:
             a.report.write_text(output)
         else:
             print(output,end="")
-        if result["status"] == "blocked":
+        if result.get("status") == "blocked":
             p.exit(2,"Package plan has unresolved integration blockers; inspect report.\n")
     except (ValueError,OSError,KeyError,TypeError,subprocess.TimeoutExpired) as e:
         p.exit(1,f"SwiftPM compatibility failed: {e}\n")
