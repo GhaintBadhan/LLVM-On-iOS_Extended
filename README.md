@@ -69,6 +69,10 @@ The completion branch stages and checks Swift drivers, Clang/Clang++, Mach-O LLD
 
 Completed compiler candidates now undergo a recursive native Mach-O dependency audit, minimum-iOS checks, package path and ZIP integrity checks, and a separate audit of embedded compiler support libraries and SourceKit. Unresolved required standalone dependencies and build-host paths block new candidates; iOS system libraries and app-specific embedding remain explicitly unverified. See [runtime compatibility](RUNTIME-COMPATIBILITY.md).
 
+## Phase 12: external SDK and platform validation
+
+The candidate workflow validates SDK metadata, architecture, deployment limits and resource inventory, and runs Xcode-host C, C++, Objective-C, Objective-C++ and Swift compile/link probes for available Apple SDKs. iOS at the inherited 16.0 floor is the required gate; other targets are reported independently. No SDK is bundled, and host probes do not certify the embedded iOS compiler. See [SDK and platform validation](SDK-PLATFORMS.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
