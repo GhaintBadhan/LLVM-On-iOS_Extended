@@ -36,7 +36,7 @@ def ver(text):
     return n + (0,) * (3 - len(n))
 
 def run(args):
-    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
     if result.returncode:
         raise ValueError(f"{args[0]} {' '.join(args[1:4])}: {result.stdout[-6000:]}")
     return result.stdout.strip()
@@ -160,8 +160,9 @@ def discover(target, override=None):
     version = run(["xcrun", "--sdk", sdk, "--show-sdk-version"])
     return path, version
 
-def audit(root, host=True):
-    result = {"status": "pending", "targets": {}, "compiler_resources": resources(root),
+def audit(root=None, host=True):
+    result = {"status": "pending", "targets": {},
+              "compiler_resources": resources(root) if root is not None else "not inspected; host-only probe",
               "probe_compiler": "Xcode host tools only", "embedded_compiler": "not tested",
               "sdk_distribution": "external; no SDK files copied", "device_execution": "not tested",
               "ipad_os": "shares iOS SDK and target triple; iPad-specific execution not tested"}
@@ -230,7 +231,7 @@ def selftest():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("test","inspect","verify"))
+    p.add_argument("mode", choices=("test","inspect","probe","verify"))
     p.add_argument("--root", type=Path)
     p.add_argument("--report", type=Path)
     p.add_argument("--target", choices=tuple(TARGETS), default="ios")
@@ -242,6 +243,14 @@ def main():
         elif a.mode == "inspect":
             path, version = discover(a.target, a.sdk)
             print(json.dumps(sdk_info(path, a.target, version), indent=2))
+        elif a.mode == "probe":
+            result = audit()
+            output = json.dumps(result, indent=2) + "\n"
+            if a.report is not None:
+                a.report.write_text(output)
+            else:
+                print(output, end="")
+            require(result["status"] == STATUS, "Required iOS host SDK probe failed")
         else:
             require(a.root is not None and a.report is not None, "verify requires --root and --report")
             data = json.loads(a.report.read_text())
