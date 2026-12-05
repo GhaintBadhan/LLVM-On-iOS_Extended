@@ -73,4 +73,5 @@ for name in ('reassemble-components.py','component-transport.py','device-accepta
     compile(p.read_text(), str(p), 'exec')
 print('New assembly orchestration syntax checked')
 PY
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/source-fetch.py --test
 echo "Modular V2 completion preflight passed (no compiler or device built)."
