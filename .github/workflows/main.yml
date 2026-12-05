@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -154,6 +154,7 @@ jobs:
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --report ../verification-report.json
           python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
+          python3 Scripts/runtime-dependencies.py verify --root . --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           bash Scripts/host-link-probe.sh . ../verification-report.json
           tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
           cd ..
@@ -174,6 +175,7 @@ jobs:
           path: |
             compiler-source.log
             compiler-build.log
+            verification-report.json
           if-no-files-found: warn
       - name: Upload completed compiler output
         if: ${{ steps.compiler.outputs.result == 'complete' }}
