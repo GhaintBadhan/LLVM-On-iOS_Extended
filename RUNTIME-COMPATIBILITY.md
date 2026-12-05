@@ -5,7 +5,7 @@ The producer now inspects Mach-O load commands directly on macOS or Linux fixtur
 ## Gates
 
 - Every Phase 10 native executable is a graph root; selected Clangd is included. Walk required, weak, lazy, upward and reexported dylib loads recursively. Preserve loader-relative paths and inherited rpaths; detect dependency cycles.
-- Validate every reached native binary as ARM64 iPhoneOS, check its minimum deployment version against the declared iOS 16.0 floor, and record dylib install names and compatibility versions. Reject build-host paths and package escapes. Compare local dylib current version to its requested compatibility version.
+- Validate every reached native binary as ARM64 iPhoneOS, check its minimum deployment version against the declared iOS 17.0 floor, and record dylib install names and compatibility versions. Reject build-host paths and package escapes. Compare local dylib current version to its requested compatibility version.
 - Missing required dependencies in the modeled standalone toolchain block a candidate. Missing weak/lazy loads are warnings, not proof that optional code paths work. Multiple local candidates are reported.
 - Verify reached toolchain binaries against ZIP entries, including final-component symlinks and their targets.
 - Audit CoreCompilerSupportLibs and selected in-process SourceKit separately: the Nyxian app executable and its Frameworks search paths are not present in this producer, so unresolved app-relative dependencies are integration findings, not certified closures. Non-system absolute build-host paths remain errors.
