@@ -118,6 +118,9 @@ def unpack(directory,out,pin,commit=None):
         for g in s.GROUPS:
             items=sm["components"][g]
             require(all(s.group(n)==g for n in items),"Component path mismatch")
+            names=set(items)
+            for name in names:
+                require(not any(str(p) in names for p in s.relative(name).parents),"File/symlink ancestor conflict")
             regular={n for n,r in items.items() if r["type"]=="file"}
             seen=set()
             reader=Parts([directory/a["name"] for a in m["groups"][g]])
@@ -139,10 +142,10 @@ def unpack(directory,out,pin,commit=None):
             for name,rec in items.items():
                 if rec["type"]=="symlink":
                     dest=tmp/g/s.relative(name)
-                    dest.parent.mkdir(parents=True,exist_ok=True)
-                    require(not dest.exists() and not dest.is_symlink(),"Symlink collision")
                     # Refuse ancestor symlinks before creating any children.
                     require(not any(p.is_symlink() for p in dest.parents if p.is_relative_to(tmp)),"Symlink ancestor")
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    require(not dest.exists() and not dest.is_symlink(),"Symlink collision")
                     require(not Path(rec["target"]).is_absolute(),"Absolute symlink")
                     dest.symlink_to(rec["target"])
         s.verify(tmp,m["snapshot"]["sha256"])
