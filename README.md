@@ -65,6 +65,10 @@ The default remains `language_services=off`. Select `sourcekit`, `clangd`, or `b
 
 The completion branch stages and checks Swift drivers, Clang/Clang++, Mach-O LLD, archive and object utilities, profiling utilities and Clang resource headers. Missing tools are recovered only from native iPhoneOS build outputs or supported driver aliases; incompatible or missing executables block packaging. When requested, Clangd and the SourceKit library/framework are staged in the toolchain; the completed-build verification compares selected packaged bytes against installed files. SDKs, runtime dependency closure, signing, SourceKit/Clangd device transport, actual on-device execution and the Nyxian ABI remain separate validation requirements. See [toolchain completeness](TOOLCHAIN-COMPLETENESS.md).
 
+## Phase 11: runtime compatibility
+
+Completed compiler candidates now undergo a recursive native Mach-O dependency audit, minimum-iOS checks, package path and ZIP integrity checks, and a separate audit of embedded compiler support libraries and SourceKit. Unresolved required standalone dependencies and build-host paths block new candidates; iOS system libraries and app-specific embedding remain explicitly unverified. See [runtime compatibility](RUNTIME-COMPATIBILITY.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
