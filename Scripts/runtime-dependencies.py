@@ -20,7 +20,7 @@ v = load("verify-toolchain")
 complete = load("complete-toolchain")
 LOADS = {0xc: "required", 0x80000018: "weak", 0x8000001f: "reexport",
          0x20: "lazy", 0x80000023: "upward"}
-FLOOR = 16 << 16
+FLOOR = 17 << 16
 PREFIX = "SwiftToolchain/usr/"
 
 def require(ok, message):
@@ -67,7 +67,7 @@ def inspect(path, kind):
                 floors.add(struct.unpack_from("<I", raw, 8)[0])
     require(len(floors) == 1, f"Missing/conflicting minimum iOS version: {path}")
     floor = next(iter(floors))
-    require(0 < floor <= FLOOR, f"{path.name} requires iOS {version(floor)}, exceeds declared iOS 16.0 floor")
+    require(0 < floor <= FLOOR, f"{path.name} requires iOS {version(floor)}, exceeds declared iOS 17.0 floor")
     out["minimum_os"] = version(floor)
     if kind == v.MH_DYLIB:
         require(out["id"] is not None, f"Missing dylib install name: {path}")
@@ -251,7 +251,7 @@ def selftest():
         reject(lambda: audit(root, entries, archive))
         mach(b, v.MH_DYLIB, dylib_current=0)
         assert any("compatibility version" in i["reason"] for i in audit(root, entries)["issues"])
-        mach(b, v.MH_DYLIB, floor=17 << 16)
+        mach(b, v.MH_DYLIB, floor=18 << 16)
         reject(lambda: audit(root, entries))
         mach(b, v.MH_DYLIB, platform=1)
         reject(lambda: audit(root, entries))
