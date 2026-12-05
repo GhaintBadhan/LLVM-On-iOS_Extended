@@ -62,6 +62,7 @@ save)
   {
     printf '### CHECKPOINT ONLY — compiler not yet complete\n\nResume tag: **%s**\n\n' "$tag"
     cat "$dir/checkpoint-status.json"
+    printf '\nCheckpoint SHA256SUMS pin: \x60%s\x60\n' "$(shasum -a 256 "$dir/SHA256SUMS" | awk '{print $1}')"
     printf '\nAsset sizes checked; restore verifies SHA-256 and environment.\n'
   } >> "$GITHUB_STEP_SUMMARY"
   ;;
@@ -78,6 +79,10 @@ restore)
     [[ "$asset" =~ ^[0-9]+$ ]]
     gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$dir/$name"
   done
+  if [[ -n "${CHECKPOINT_PIN:-}" ]]; then
+    [[ "$CHECKPOINT_PIN" =~ ^[0-9a-f]{64}$ ]]
+    [[ "$(shasum -a 256 "$dir/SHA256SUMS" | awk '{print $1}')" == "$CHECKPOINT_PIN" ]]
+  fi
   cmp "$dir/checkpoint-compatibility.txt" "$fingerprint"
   awk -F '\t' '$2 ~ /^workspace\.tar\.gz\.part-[a-z][a-z][a-z]$/ {print $1 "\t" $2}' "$dir/assets.tsv" > "$dir/parts.tsv"
   test -s "$dir/parts.tsv"
