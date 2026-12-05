@@ -81,6 +81,10 @@ An offline graph planner inventories trusted, evaluated package manifests, local
 
 The producer host deployment floor is now iOS 17.0, consistently across the Makefile, Swift preset, linker probe, runtime audit, SDK host probes and release metadata. Existing checkpoints cannot be reused across this change. A separately selectable native SwiftPM library experiment uses the reviewed Swift release siblings and matching Xcode host Swift compiler to cross-build PackageDescription, SwiftPMDataModel and SwiftPM, recording native Mach-O and source provenance. It does not claim successful device execution or integrate these libraries into Nyxian automatically. See [phase completion audit](PHASE-13-COMPLETION.md).
 
+## Modular Toolchain V2 — assembly separation
+
+The legacy compiler build order remains unchanged. The final header preparation, static framework assembly and toolchain ZIP packaging now have separate Makefile targets. A component snapshot can preserve exact assembly inputs from one verified build in five groups, with a pinned manifest, file hashes, modes and relative symlinks. Restore into a fresh directory and assemble without running the Swift build driver or Ninja. This is the first step toward component-level reuse, not independent component compilation. See [Modular V2](MODULAR-V2.md).
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
