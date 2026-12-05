@@ -2,7 +2,7 @@
 
 The Swift 6.4.0 upstream SwiftPM [manifest](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Package.swift) declares iOS 17 for its libraries, including SwiftPMDataModel and SwiftPM, and uses SQLite, Swift System, Swift Collections and additional dependencies. The [Swift build driver product](https://github.com/swiftlang/swift/blob/swift-6.4.0-RELEASE/utils/swift_build_support/swift_build_support/products/swiftpm.py) lists LLVM, Swift, libc++, CMark, Foundation, libdispatch, XCTest, SwiftTesting and llbuild dependencies. Its cross-build support is not proof of a runnable iPhoneOS package manager.
 
-The [manifest loader](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/PackageLoading/ManifestLoader.swift) launches the compiler and then the generated manifest executable. [GitRepository](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/SourceControl/GitRepository.swift) invokes Git through subprocesses. The [build operation](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/Build/BuildOperation.swift) uses llbuild. Do not assume ordinary desktop subprocess execution, Git CLI or manifest execution is available in a native iOS app. Do not raise the existing compiler's iOS 16 deployment floor automatically.
+The [manifest loader](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/PackageLoading/ManifestLoader.swift) launches the compiler and then the generated manifest executable. [GitRepository](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/SourceControl/GitRepository.swift) invokes Git through subprocesses. The [build operation](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.0-RELEASE/Sources/Build/BuildOperation.swift) uses llbuild. Do not assume ordinary desktop subprocess execution, Git CLI or manifest execution is available in a native iOS app. The user approved raising the compiler host floor to iOS 17.0; this is now implemented in the completion revision.
 
 ## Implemented
 
@@ -32,4 +32,4 @@ The export uses absolute paths returned by host SwiftPM; plan on the same worksp
 5. Investigate native llbuild integration, cache invalidation and cancellation. Add plugins/macros only after separate execution and safety audits.
 6. On device, build representative source and binary dependencies, resources, multi-package projects and Nyxian itself with the exact candidate. Verify offline rebuild and existing Velora behavior.
 
-No native SwiftPM binaries are added by this phase. The existing compiler version, backend settings and iOS deployment floor remain unchanged.
+The completion revision adds a separate native-library cross-build experiment; actual native outputs and runtime execution remain unverified. Compiler versions and backend settings remain unchanged.
