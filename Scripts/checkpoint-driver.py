@@ -157,6 +157,15 @@ Fake().execute()
         call(0)
         assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build", "iphoneos-arm64-llvm-build"]
         assert len(json.loads(ledger.read_text())) == 3
+        # An exact component boundary must not skip prerequisites.
+        ledger.unlink()
+        log.unlink()
+        call(75, NYXIAN_CHECKPOINT_MAX_ACTIONS="10", NYXIAN_STOP_AFTER_ACTION="impl:macosx-arm64-llvm-build")
+        assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build"]
+        assert json.loads(status.read_text())["last_completed_action"] == "impl:macosx-arm64-llvm-build"
+        status.unlink()
+        call(0, NYXIAN_CHECKPOINT_MAX_ACTIONS="10", NYXIAN_STOP_AFTER_ACTION="impl:macosx-arm64-llvm-build")
+        assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build", "iphoneos-arm64-llvm-build"]
         # Check the source transformation, its idempotence and syntax.
         fake = root / "swift/utils/swift_build_support/swift_build_support/build_script_invocation.py"
         fake.parent.mkdir(parents=True)
