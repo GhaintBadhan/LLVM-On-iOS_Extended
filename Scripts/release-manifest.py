@@ -48,6 +48,10 @@ def create(directory, root, tag, commit, repository, profile):
     require(report["status"] == REPORT_STATUS, "Required artifact verification not passed")
     require(report["device_execution"] == "not tested" and report["full_nyxian_abi"] == "not tested",
             "Unexpected verification claims")
+    require(report.get("runtime_dependencies", {}).get("status") == "static package dependency audit passed",
+            "Missing or failed runtime dependency audit")
+    require(report["runtime_dependencies"].get("device_dependency_closure") == "not certified",
+            "Unexpected runtime certification")
     backend_profile = os.environ.get("LLVM_BACKEND_PROFILE", "baseline")
     require(backend_profile in ("baseline", "apple-arm64") and report.get("backend_profile") == backend_profile,
             "Backend verification profile mismatch")
@@ -77,7 +81,7 @@ def create(directory, root, tag, commit, repository, profile):
         require(sources[name]["commit"] == version[name], "Locked compiler revision mismatch: " + name)
     config = {name: digest(root / name) for name in
               ("Makefile", "Scripts/swift-ios-toolchain-presets.ini",
-               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py")}
+               "Scripts/build-swift-toolchain.sh", "Scripts/apply-compiler-fixes.py", "Scripts/backend-profile.py", "Scripts/compiler-version.py", "Scripts/compiler-versions.json", "Scripts/language-services.py", "Scripts/complete-toolchain.py", "Scripts/runtime-dependencies.py")}
     metadata = {
         "schema": 1, "tag": tag, "repository": repository, "commit": commit,
         "kind": "completed-toolchain-candidate", "production_approved": False,
@@ -102,6 +106,8 @@ def create(directory, root, tag, commit, repository, profile):
             "cmake": run("cmake", "--version"), "ninja": run("ninja", "--version"),
         },
         "sources": sources, "config_sha256": config,
+        "runtime_dependency_audit": report["runtime_dependencies"]["status"],
+        "device_dependency_closure": "not certified",
         "verification": report["status"],
         "device_execution": "not tested", "full_nyxian_abi": "not tested",
         "assets": [record(directory / "verification-report.json")] + [record(p) for p in parts(directory)],
