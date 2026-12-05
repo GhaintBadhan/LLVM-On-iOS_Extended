@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -38,6 +38,26 @@ on:
         description: 'Experimental compiler-rt floors (fresh build only)'
         type: boolean
         default: false
+      save_components:
+        description: 'Save completed assembly inputs as a durable draft component store (extra disk/upload)'
+        type: boolean
+        default: false
+      component_tag:
+        description: 'Assembly-only: existing component draft tag from this exact commit'
+        type: string
+        default: ''
+      component_pin:
+        description: 'Assembly-only: pinned transport manifest SHA-256'
+        type: string
+        default: ''
+      checkpoint_pin:
+        description: 'Optional externally recorded checkpoint SHA256SUMS pin'
+        type: string
+        default: ''
+      stop_after_action:
+        description: 'Optional exact Swift driver action key; stop after completing it in order'
+        type: string
+        default: ''
       checkpoint_tag:
         description: 'Existing draft checkpoint tag, blank for a fresh build'
         type: string
@@ -103,8 +123,45 @@ jobs:
             native-swiftpm-output/report.json
             native-swiftpm-output/products/
           if-no-files-found: warn
+  assemble-components:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.component_tag != '' && !inputs.full_build && !inputs.native_swiftpm }}
+    needs: preflight
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      COMPONENT_TAG: ${{ inputs.component_tag }}
+      COMPONENT_PIN: ${{ inputs.component_pin }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore exact pinned component inputs
+        run: |
+          test "$(uname -m)" = arm64
+          bash Scripts/component-release.sh restore
+      - name: Reassemble without compiler source builds
+        run: |
+          set -euo pipefail
+          python3 Scripts/reassemble-components.py --root .component-assembly --transport component-transport.json --report reassembly-report.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: modular-reassembly-report
+          path: |
+            reassembly-report.json
+            component-transport.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: modular-reassembled-candidate
+          path: reassembled-toolchain.tar.gz
+          if-no-files-found: error
   build-llvm:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build && inputs.component_tag == '' }}
     needs: preflight
     runs-on: ${{ inputs.runner_image }}
     timeout-minutes: 350
@@ -116,6 +173,8 @@ jobs:
       LLVM_LANGUAGE_SERVICES: ${{ inputs.language_services }}
       SWIFT_BRANCH: ${{ inputs.swift_release }}
       MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
+      CHECKPOINT_PIN: ${{ inputs.checkpoint_pin }}
+      NYXIAN_STOP_AFTER_ACTION: ${{ inputs.stop_after_action }}
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
       SLICE_MINUTES: ${{ inputs.slice_minutes }}
       MAX_ACTIONS: ${{ inputs.max_actions }}
@@ -216,6 +275,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash Scripts/toolchain-release.sh
+      - name: Preserve verified assembly input components
+        if: ${{ steps.compiler.outputs.result == 'complete' && inputs.save_components }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash Scripts/component-release.sh save
       - name: Upload build logs
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
