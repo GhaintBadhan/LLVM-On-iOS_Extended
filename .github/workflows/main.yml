@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion]
   pull_request:
     branches: [master]
   workflow_dispatch:
