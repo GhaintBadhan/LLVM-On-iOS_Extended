@@ -4,6 +4,11 @@
     "llvm-project": "903b9faaae5c43ecc9b7e33f8db9c94c7429374a",
     "llvm_version": "21.1.6"
   },
+  "swift-6.4.2-RELEASE": {
+    "swift": "83eb12448e4323abbf81b0153dced2faff02d22f",
+    "llvm-project": "fb5f84d903a3b4e7aea15cd5666598a46f56c833",
+    "llvm_version": "21.1.6"
+  },
   "swift-6.4.3-RELEASE": {
     "swift": "51bb1b87378c36f0b1dc9cfbb5491d6bb4af3ac2",
     "llvm-project": "fb5f84d903a3b4e7aea15cd5666598a46f56c833",

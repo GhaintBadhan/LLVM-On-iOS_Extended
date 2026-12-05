@@ -76,7 +76,7 @@ def test():
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--workspace",type=Path)
-    p.add_argument("--tag",default="swift-6.4.0-RELEASE",choices=("swift-6.4.0-RELEASE","swift-6.4.3-RELEASE"))
+    p.add_argument("--tag",default="swift-6.4.0-RELEASE",choices=("swift-6.4.0-RELEASE","swift-6.4.2-RELEASE","swift-6.4.3-RELEASE"))
     p.add_argument("--test",action="store_true")
     a=p.parse_args()
     if a.test: test()

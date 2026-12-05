@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion, modular-v3-performance]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -22,7 +22,7 @@ on:
       swift_release:
         description: 'Reviewed coordinated Swift/LLVM source pair; 6.4.3 experimental'
         type: choice
-        options: [swift-6.4.0-RELEASE, swift-6.4.3-RELEASE]
+        options: [swift-6.4.0-RELEASE, swift-6.4.2-RELEASE, swift-6.4.3-RELEASE]
         default: swift-6.4.0-RELEASE
       language_services:
         description: 'Experimental language service build; off preserves baseline'
@@ -34,6 +34,11 @@ on:
         type: choice
         options: [baseline, apple-arm64]
         default: baseline
+      optimization_profile:
+        description: 'release is baseline; thinlto is an experimental compiler-tools optimization'
+        type: choice
+        options: [release, thinlto]
+        default: release
       modern_runtime_targets:
         description: 'Experimental compiler-rt floors (fresh build only)'
         type: boolean
@@ -172,6 +177,7 @@ jobs:
     env:
       RUNNER_IMAGE: ${{ inputs.runner_image }}
       LLVM_BACKEND_PROFILE: ${{ inputs.backend_profile }}
+      LLVM_OPTIMIZATION_PROFILE: ${{ inputs.optimization_profile || 'release' }}
       LLVM_LANGUAGE_SERVICES: ${{ inputs.language_services }}
       SWIFT_BRANCH: ${{ inputs.swift_release }}
       MODERN_RUNTIME_TARGETS: ${{ inputs.modern_runtime_targets }}
@@ -194,11 +200,15 @@ jobs:
           [[ "$LLVM_LANGUAGE_SERVICES" =~ ^(off|sourcekit|clangd|both)$ ]]
           [[ "$SLICE_MINUTES" =~ ^[0-9]+$ && "$MAX_ACTIONS" =~ ^[0-9]+$ ]]
           (( 10#$SLICE_MINUTES >= 5 && 10#$SLICE_MINUTES <= 210 && 10#$MAX_ACTIONS >= 1 && 10#$MAX_ACTIONS <= 1000 ))
-          xcodebuild -version
+          [[ "$LLVM_OPTIMIZATION_PROFILE" =~ ^(release|thinlto)$ ]]
+          # Capture all output before checking it: grep -q on a live pipe
+          # previously terminated xcodebuild with a broken pipe.
+          xcode_version="$(xcodebuild -version)"
+          printf '%s\n' "$xcode_version"
           if [[ "$RUNNER_IMAGE" == macos-26 ]]; then
-            xcodebuild -version | grep -Eq '^Xcode 26(\.|$)'
+            grep -Eq '^Xcode 26(\.|$)' <<< "$xcode_version"
           else
-            xcodebuild -version | grep -Eq '^Xcode 27(\.|$)'
+            grep -Eq '^Xcode 27(\.|$)' <<< "$xcode_version"
           fi
           xcrun --sdk iphoneos --show-sdk-path
           cmake --version
@@ -261,7 +271,7 @@ jobs:
           make verify-swift-toolchain
           python3 Scripts/compiler-version.py check --tag "$SWIFT_BRANCH" --workspace .
           python3 Scripts/verify-toolchain.py --root . --report ../verification-report.json
-          python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --report ../verification-report.json
+          python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --optimization-profile "$LLVM_OPTIMIZATION_PROFILE" --report ../verification-report.json
           python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/runtime-dependencies.py verify --root . --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
@@ -271,7 +281,7 @@ jobs:
           tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
           cd ..
           shasum -a 256 LLVM-toolchain.tar.gz > LLVM-toolchain.tar.gz.sha256
-          printf "Backend profile: %s\n\n" "$LLVM_BACKEND_PROFILE" >> "$GITHUB_STEP_SUMMARY"
+          printf "Backend profile: %s\nCompiler optimization profile: %s\n\n" "$LLVM_BACKEND_PROFILE" "$LLVM_OPTIMIZATION_PROFILE" >> "$GITHUB_STEP_SUMMARY"
           du -h LLVM-toolchain.tar.gz .compiler-workspace/SwiftToolchain.zip .compiler-workspace/LLVM.xcframework >> "$GITHUB_STEP_SUMMARY"
           echo 'Compiler outputs packaged; full ABI and device verification pending.' >> "$GITHUB_STEP_SUMMARY"
       - name: Save completed compiler candidate as durable draft release

@@ -47,6 +47,42 @@ class ProfileTests(unittest.TestCase):
         self.caches(p.BASELINE)
         with self.assertRaises(ValueError):
             p.configure(self.root, self.preset, "apple-arm64")
+    def test_optimization_preserves_release(self):
+        self.assertEqual(p.select_optimization(self.preset, "release"), self.preset)
+    def test_thinlto_options(self):
+        selected = p.select_optimization(self.preset, "thinlto")
+        self.assertIn("lto=thin\n", selected)
+        self.assertIn("llvm-max-parallel-lto-link-jobs=1\n", selected)
+        self.assertIn("swift-tools-max-parallel-lto-link-jobs=1\n", selected)
+    def test_invalid_optimization(self):
+        with self.assertRaises(ValueError):
+            p.select_optimization(self.preset, "fast")
+        with self.assertRaises(ValueError):
+            p.select_optimization(self.preset + "lto=full\n", "thinlto")
+    def test_optimization_resume(self):
+        first = p.configure(self.root, self.preset, "baseline", optimization_profile="thinlto")
+        self.assertEqual(p.configure(self.root, self.preset, "baseline", optimization_profile="thinlto").read_bytes(), first.read_bytes())
+        with self.assertRaises(ValueError):
+            p.configure(self.root, self.preset, "baseline")
+    def test_lto_cache_verification(self):
+        p.configure(self.root, self.preset, "baseline", optimization_profile="thinlto")
+        for host, key in p.LTO_CACHES.items():
+            path = self.root / host
+            path.mkdir(exist_ok=True)
+            (path / "CMakeCache.txt").write_text(key + ":STRING=thin\n")
+        self.assertEqual(set(p.optimization_inventory(self.root, "thinlto").values()), {"thin"})
+        (self.root / "swift-iphoneos-arm64" / "CMakeCache.txt").write_text("SWIFT_TOOLS_ENABLE_LTO:STRING=OFF\n")
+        with self.assertRaises(ValueError):
+            p.optimization_inventory(self.root, "thinlto")
+    def test_release_lto_cache_verification(self):
+        p.configure(self.root, self.preset, "baseline")
+        for host, key in p.LTO_CACHES.items():
+            path = self.root / host
+            path.mkdir(exist_ok=True)
+            (path / "CMakeCache.txt").write_text(key + ":STRING=OFF\n")
+        self.assertEqual(set(p.optimization_inventory(self.root, "release").values()), {"off"})
+        with self.assertRaises(ValueError):
+            p.optimization_inventory(self.root, "thinlto")
     def test_actual_cache(self):
         p.configure(self.root, self.preset, "apple-arm64")
         self.caches("AArch64")

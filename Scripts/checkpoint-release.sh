@@ -5,12 +5,17 @@ export COPYFILE_DISABLE=1
 mode="${1:?save or restore}"
 root="$GITHUB_WORKSPACE/.compiler-workspace"
 dir="$(mktemp -d "$RUNNER_TEMP/llvm-checkpoint.XXXXXXXX")"
-trap 'rm -rf "$dir"' EXIT
+heartbeat=""
+cleanup() {
+  if [[ -n "$heartbeat" ]]; then kill "$heartbeat" 2>/dev/null || true; wait "$heartbeat" 2>/dev/null || true; fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
 fingerprint="$dir/current-compatibility.txt"
 {
   printf 'format=1\ncommit=%s\nworkspace=%s\nhome=%s\nruntime_profile=%s\n' "$GITHUB_SHA" "$root" "$HOME" "$MODERN_RUNTIME_TARGETS"
   printf 'backend_profile=%s\nswift_release=%s\n' "${LLVM_BACKEND_PROFILE:-baseline}" "${SWIFT_BRANCH:-swift-6.4.0-RELEASE}"
-  printf 'language_services=%s\n' "${LLVM_LANGUAGE_SERVICES:-off}"
+  printf 'language_services=%s\noptimization_profile=%s\n' "${LLVM_LANGUAGE_SERVICES:-off}" "${LLVM_OPTIMIZATION_PROFILE:-release}"
   printf 'runner=%s\nimage_os=%s\nimage_version=%s\n' "$RUNNER_OS/$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
   uname -m
   sw_vers
@@ -35,13 +40,29 @@ save)
   cp "$RUNNER_TEMP/checkpoint-status.json" "$dir/checkpoint-status.json"
   du -sh "$root"
   df -h "$RUNNER_TEMP"
-  tar --format pax -C "$GITHUB_WORKSPACE" -czf - .compiler-workspace |
+  # Preserve the same tar+gzip transport, but prioritize checkpoint throughput.
+  # Use pigz only when already installed; no extra network dependency.
+  compressor=(gzip -1)
+  if command -v pigz >/dev/null 2>&1; then compressor=(pigz -1 -p 2); fi
+  echo "Checkpoint compression: ${compressor[*]}"
+  (
+    while sleep 60; do
+      printf 'Checkpoint save heartbeat %s\n' "$(date -u +%FT%TZ)"
+      du -sh "$dir" || true
+      df -h "$RUNNER_TEMP" || true
+    done
+  ) &
+  heartbeat=$!
+  tar --format pax -C "$GITHUB_WORKSPACE" -cf - .compiler-workspace |
+    "${compressor[@]}" |
     split -b 1000m -a 3 - "$dir/workspace.tar.gz.part-"
+  echo "Checkpoint compression complete; calculating asset hashes."
   (
     cd "$dir"
     shasum -a 256 checkpoint-compatibility.txt checkpoint-status.json workspace.tar.gz.part-* > SHA256SUMS
     shasum -a 256 -c SHA256SUMS
   )
+  echo "Checkpoint hashes verified; uploading draft release assets."
   tag="checkpoint-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
     --title "LLVM intermediate checkpoint $tag" \

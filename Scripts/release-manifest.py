@@ -63,6 +63,12 @@ def create(directory, root, tag, commit, repository, profile):
             "Backend verification profile mismatch")
     require(set(report.get("configured_llvm_backends", {})) == {"llvm-macosx-arm64", "llvm-iphoneos-arm64"},
             "Missing backend configuration inventory")
+    optimization_profile = os.environ.get("LLVM_OPTIMIZATION_PROFILE", "release")
+    require(optimization_profile in ("release", "thinlto") and report.get("compiler_optimization_profile") == optimization_profile,
+            "Compiler optimization verification profile mismatch")
+    require(set(report.get("compiler_lto_caches", {})) == {"llvm-macosx-arm64", "llvm-iphoneos-arm64", "swift-macosx-arm64", "swift-iphoneos-arm64"},
+            "Missing compiler LTO configuration inventory")
+    require(report.get("compiler_performance") == "not benchmarked on device", "Unexpected performance claim")
     language_profile = os.environ.get("LLVM_LANGUAGE_SERVICES", "off")
     require(language_profile in ("off", "sourcekit", "clangd", "both") and report.get("language_service_profile") == language_profile,
             "Language service verification profile mismatch")
@@ -95,6 +101,9 @@ def create(directory, root, tag, commit, repository, profile):
         "architecture": "arm64", "compiler_deployment_floor": "17.0",
         "modern_runtime_targets": profile == "true",
         "backend_profile": backend_profile,
+        "compiler_optimization_profile": optimization_profile,
+        "compiler_lto_caches": report["compiler_lto_caches"],
+        "compiler_performance": report["compiler_performance"],
         "language_service_profile": language_profile,
         "language_services_device_test": "not tested",
         "language_services_packaging": "not certified",

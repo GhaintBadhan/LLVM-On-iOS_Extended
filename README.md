@@ -85,6 +85,16 @@ The producer host deployment floor is now iOS 17.0, consistently across the Make
 
 The legacy compiler build order remains unchanged. The final header preparation, static framework assembly and toolchain ZIP packaging now have separate Makefile targets. A component snapshot can preserve exact assembly inputs from one verified build in five groups, with a pinned manifest, file hashes, modes and relative symlinks. Restore into a fresh directory and assemble without running the Swift build driver or Ninja. This is the first step toward component-level reuse, not independent component compilation. See [Modular V2](MODULAR-V2.md).
 
+## Modular V3 — compiler performance candidates
+
+V3 preserves the Modular V2 assembly and checkpoint machinery. The Swift 6.4.2 option pins the same Swift/LLVM source pair as the existing Nyxian Extended device baseline (LLVM 21.1.6); this producer's iOS 17 compiler floor and different build configuration still require consumer ABI validation. The original 6.4.0 default remains available.
+
+- The `release` optimization profile preserves the existing optimized release build. The opt-in `thinlto` profile uses Swift's upstream `--lto=thin` option for compiler tools and limits parallel LTO link jobs to one per product. Effective presets, LLVM/Swift CMake cache settings, release metadata and checkpoints are checked. No performance improvement is certified by those checks.
+- Host validation captures Xcode version output before matching it, avoiding a broken pipe with `grep -q`.
+- Checkpoints use fast gzip-compatible compression (two pigz workers when already available, otherwise gzip level 1), progress heartbeats, and the existing checksum/restore gates. Faster compression can increase storage and transfer size. No prior checkpoint may be resumed across producer commits or profiles.
+
+First build a fresh `swift-6.4.2-RELEASE`, `apple-arm64`, `release` candidate with optional services and native SwiftPM disabled, using the standard ARM64 Xcode runner. Verify actual C-family/Swift builds and CoreCompiler/MobileDevelopmentKit integration, then record repeated cold, edited and unchanged builds, wall time, peak memory, IPA size, thermals and job counts against the current device baseline. Preserve complete candidate and component stores. Compare ThinLTO in a separate fresh workspace only after this candidate passes. ThinLTO bitcode may require compatible consumer link tools; a static host probe is not a full framework ABI check. Do not activate PGO without matched representative training profiles and validation. Swift batch scheduling, incremental dependency handling, and isolated compiler workers remain consumer work; independent cross-cohort component compilation/reuse remains unimplemented.
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
