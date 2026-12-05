@@ -15,7 +15,7 @@ define log_info
 endef
 
 # Main Target
-.PHONY: all swift swift-toolchain install-nyxian-swift-toolchain verify-swift-toolchain clean-artifacts clean preflight
+.PHONY: all swift swift-toolchain install-nyxian-swift-toolchain verify-swift-toolchain clean-artifacts clean preflight prepare-assembly-headers assemble-existing package-existing
 all: LLVM.xcframework
 
 preflight:
@@ -62,10 +62,11 @@ SWIFT_HOST_COMPILER_DYLIBS = $(wildcard $(SWIFT_TOOLCHAIN_ROOT)/lib/swift/host/c
 
 LLVM.xcframework: swift-toolchain
 LLVM.xcframework:
-	$(call log_info,bundling CoreCompilerSupportLibs)
-	-rm -rf CoreCompilerSupportLibs
-	mkdir CoreCompilerSupportLibs
-	cp $(SWIFT_HOST_COMPILER_DYLIBS) CoreCompilerSupportLibs/
+	$(MAKE) prepare-assembly-headers
+	$(MAKE) assemble-existing
+
+# The original header collection order is intentionally unchanged.
+prepare-assembly-headers:
 	$(call log_info,bundling LLVM xcframework headers)
 	-rm -rf Headers
 	mkdir Headers
@@ -77,6 +78,15 @@ LLVM.xcframework:
 	rm -rf Headers/swift/Bridging
 	cp -r "$(SWIFT_SOURCE_DIR)"/include/* Headers/
 	cp -r "$(SWIFT_SOURCE_DIR)"/stdlib/public/SwiftShims/* Headers/
+
+# No source fetch, CMake, Ninja, or compiler build dependency.
+assemble-existing:
+	test -f Headers/llvm-c/Core.h
+	test -f Headers/swift/FrontendTool/FrontendTool.h
+	$(call log_info,bundling CoreCompilerSupportLibs)
+	-rm -rf CoreCompilerSupportLibs
+	mkdir CoreCompilerSupportLibs
+	cp $(SWIFT_HOST_COMPILER_DYLIBS) CoreCompilerSupportLibs/
 	$(call log_info,create llvm.a)
 	-rm -rf llvm.a
 	libtool -static -o llvm.a $(SWIFT_STATIC_LIBS)
@@ -84,6 +94,9 @@ LLVM.xcframework:
 	$(call log_info,bundling LLVM xcframework)
 	-rm -rf LLVM.xcframework
 	xcodebuild -create-xcframework -library "./llvm.a" -headers "Headers" -output LLVM.xcframework
+
+package-existing:
+	Scripts/build-swift-toolchain.sh package
 
 # Cleanup: remove generated deliverables only; preserve fetched sources and build state.
 clean-artifacts:
