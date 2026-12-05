@@ -2,7 +2,6 @@
 """Stage and verify native compiler tools that the basic package check misses."""
 import argparse
 import importlib.util
-import io
 import json
 import os
 from pathlib import Path
@@ -144,9 +143,9 @@ def verify(root, archive, profile):
             "dependency_closure": "not certified", "sdk": "external; not packaged"}
 
 def selftest():
-    def mach(platform=2):
+    def mach(platform=2, kind=v.MH_EXECUTE):
         cmd = struct.pack("<6I", 0x32, 24, platform, 0x100000, 0x100000, 0)
-        return struct.pack("<8I", 0xFEEDFACF, v.ARM64, 0, v.MH_EXECUTE, 1, len(cmd), 0, 0) + cmd
+        return struct.pack("<8I", 0xFEEDFACF, v.ARM64, 0, kind, 1, len(cmd), 0, 0) + cmd
     def put(path, data, mode=0o755):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -190,6 +189,13 @@ def selftest():
         pack()
         assert "bin/clangd" in verify(root, archive, "clangd")["files"]
         reject(lambda: stage(root, build, "sourcekit"))
+        sourcekit = build / "swift-iphoneos-arm64/lib/libsourcekitdInProc.dylib"
+        put(sourcekit, mach(kind=v.MH_DYLIB))
+        stage(root, build, "both")
+        pack()
+        assert SERVICE_DIR + "/libsourcekitdInProc.dylib" in verify(root, archive, "both")["files"]
+        pack("libsourcekitdInProc.dylib")
+        reject(lambda: verify(root, archive, "both"))
     print("Toolchain completeness fixtures passed (no compiler executed).")
 
 def main():
