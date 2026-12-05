@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -56,6 +56,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Static and fixture checks
         run: make preflight
+  swiftpm-host-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local SwiftPM mixed-language and resource probe
+        run: |
+          swift --version
+          python3 Scripts/swiftpm-compatibility.py host-probe --report swiftpm-host-report.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: swiftpm-host-report
+          path: swiftpm-host-report.json
+          if-no-files-found: warn
   build-llvm:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_build }}
     needs: preflight
@@ -156,6 +171,7 @@ jobs:
           python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/runtime-dependencies.py verify --root . --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/sdk-platforms.py verify --root . --report ../verification-report.json
+          python3 Scripts/swiftpm-compatibility.py verify --root . --swift "$(xcrun --find swift)" --report ../verification-report.json
           bash Scripts/host-link-probe.sh . ../verification-report.json
           tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
           cd ..
