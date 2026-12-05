@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -153,6 +153,7 @@ jobs:
           python3 Scripts/verify-toolchain.py --root . --report ../verification-report.json
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --report ../verification-report.json
           python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
+          python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           bash Scripts/host-link-probe.sh . ../verification-report.json
           tar -czf ../LLVM-toolchain.tar.gz LLVM.xcframework CoreCompilerSupportLibs SwiftToolchain.zip
           cd ..
