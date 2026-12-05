@@ -6,8 +6,8 @@ This producer still builds an ARM64 iPhoneOS-hosted compiler. Cross-compilation 
 
 | Target | SDK | Architecture | Requested deployment | Mach-O platform |
 |---|---|---|---|---|
-| iPhone/iPad | iphoneos | arm64 | iOS 16.0 | 2 |
-| iPhone/iPad simulator | iphonesimulator | arm64 | iOS 16.0 | 7 |
+| iPhone/iPad | iphoneos | arm64 | iOS 17.0 | 2 |
+| iPhone/iPad simulator | iphonesimulator | arm64 | iOS 17.0 | 7 |
 | Apple Silicon Mac | macosx | arm64 | macOS 13.0 | 1 |
 | Apple TV | appletvos | arm64 | tvOS 16.0 | 3 |
 | Apple TV simulator | appletvsimulator | arm64 | tvOS 16.0 | 8 |
@@ -16,7 +16,7 @@ This producer still builds an ARM64 iPhoneOS-hosted compiler. Cross-compilation 
 | Vision Pro | xros | arm64 | visionOS 1.0 | 11 |
 | Vision simulator | xrsimulator | arm64 | visionOS 1.0 | 12 |
 
-These are probe targets, not certified support. New SDK minimums may force higher deployment versions; the report records any increase. iOS at the declared compiler floor is the required candidate gate. Optional platforms are reported independently even when their SDKs are absent or probes fail. Other watch architectures and legacy Intel targets are not certified by this matrix.
+These are probe targets, not certified support. The iOS 17 compiler-host floor is distinct from the deployment target of applications compiled with it; earlier app targets require their own validation. New SDK minimums may force higher deployment versions; the report records any increase. iOS at the declared compiler floor is the required candidate gate. Optional platforms are reported independently even when their SDKs are absent or probes fail. Other watch architectures and legacy Intel targets are not certified by this matrix.
 
 ## Commands
 
