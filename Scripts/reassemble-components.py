@@ -32,6 +32,8 @@ def reassemble(root,transport,report):
     run(root,"python3","Scripts/verify-toolchain.py","--root",".","--report",str(report))
     run(root,"python3","Scripts/complete-toolchain.py","verify","--root","SwiftToolchain-iphoneos",
         "--archive","SwiftToolchain.zip","--profile",profile,"--report",str(report))
+    run(root,"python3","Scripts/target-runtime-audit.py","verify","--root","SwiftToolchain-iphoneos",
+        "--archive","SwiftToolchain.zip","--report",str(report))
     run(root,"python3","Scripts/runtime-dependencies.py","verify","--root",".","--profile",profile,"--report",str(report))
     run(root,"python3","Scripts/sdk-platforms.py","verify","--root",".","--report",str(report))
     run(root,"python3","Scripts/swiftpm-compatibility.py","verify","--root",".","--swift",output("xcrun","--find","swift"),"--report",str(report))
