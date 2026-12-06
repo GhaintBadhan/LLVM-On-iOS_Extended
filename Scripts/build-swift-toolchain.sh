@@ -184,6 +184,7 @@ build_swift() {
 
     copy_ios_install
     python3 "${SCRIPT_DIR}/complete-toolchain.py" stage --root "${SWIFT_INSTALL_DIR}" --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}" --profile "${LLVM_LANGUAGE_SERVICES:-off}"
+    python3 "${SCRIPT_DIR}/target-runtime-audit.py" stage --root "${SWIFT_INSTALL_DIR}" --build-dir "${SWIFT_BUILD_ROOT}/${SWIFT_BUILD_SUBDIR}"
     verify_host
 }
 
