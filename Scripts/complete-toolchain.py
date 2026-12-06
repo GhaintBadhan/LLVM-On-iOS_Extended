@@ -171,6 +171,52 @@ def resource_headers(root):
     require((root / "lib/swift").is_dir() and any((root / "lib/swift").iterdir()), "Missing Swift resources")
     return [p for p in headers if p.is_file() and p.stat().st_size]
 
+def runtime_path(root):
+    headers = resource_headers(root)
+    versions = {p.parent.parent for p in headers}
+    require(len(versions) == 1, "Expected exactly one Clang resource version")
+    return next(iter(versions)) / "lib/darwin/libclang_rt.ios.a"
+
+def check_ios_builtins(path):
+    # This is the same target archive format validated by the separate
+    # checkpoint recovery workflow. Never copy a host macOS runtime.
+    require(path.is_file() and not path.is_symlink(), "Missing iOS builtins: " + str(path))
+    data = path.read_bytes()
+    require(len(data) >= 8, "Truncated runtime archive")
+    magic, count = struct.unpack_from(">II", data)
+    require(magic in (0xcafebabe, 0xcafebabf) and 1 <= count <= 32,
+            "Expected universal iOS builtins archive")
+    record = ">IIIII" if magic == 0xcafebabe else ">IIQQII"
+    stride = struct.calcsize(record)
+    end = 8 + stride * count
+    require(end <= len(data), "Truncated runtime architecture table")
+    ranges = []
+    arm = set()
+    for i in range(count):
+        cpu, subtype, offset, size, alignment, *_ = struct.unpack_from(record, data, 8 + i * stride)
+        require(offset >= end and size > 8 and offset + size <= len(data),
+                "Invalid runtime slice bounds")
+        require(data[offset:offset + 8] == b"!<arch>\n", "Runtime slice is not a static archive")
+        require(all(offset + size <= start or offset >= stop for start, stop in ranges),
+                "Overlapping runtime slices")
+        ranges.append((offset, offset + size))
+        if cpu == 0x0100000c:
+            arm.add(subtype & 0x00ffffff)
+    require({0, 2} <= arm, "Missing arm64 or arm64e iOS builtins slice")
+    return path
+
+def stage_ios_builtins(root, build):
+    dest = runtime_path(root)
+    version = dest.parents[2].name
+    # The cross-compiler resource tree lacks this target archive. It is
+    # produced by the host LLVM build's separate Darwin builtins target.
+    source = build / "llvm-macosx-arm64/lib/clang" / version / "lib/darwin/libclang_rt.ios.a"
+    check_ios_builtins(source)
+    copy_binary(source, dest)
+    require(v.hash_file(source) == v.hash_file(check_ios_builtins(dest)),
+            "Staged iOS builtins differ from matching build")
+    print("Staged iOS builtins from " + str(source), flush=True)
+
 def stage_sourcekit(root, build):
     binary = services.unique_sourcekit(build / "swift-iphoneos-arm64")
     require(native(binary, v.MH_DYLIB), "SourceKit is not a native iPhoneOS library")
@@ -197,6 +243,7 @@ def sourcekit_binary(root):
 def stage(root, build, profile):
     require(profile in services.PROFILES, "Unknown language service profile")
     stage_tools(root, build, profile)
+    stage_ios_builtins(root, build)
     if profile in ("sourcekit", "both"):
         stage_sourcekit(root, build)
 
@@ -210,7 +257,7 @@ def verify(root, archive, profile):
         require(not path.is_symlink() and native(path) and os.access(path, os.X_OK), f"Invalid packaged tool: {path.name}")
     if profile in ("sourcekit", "both"):
         binaries.append(sourcekit_binary(root))
-    files = binaries + resource_headers(root)
+    files = binaries + resource_headers(root) + [check_ios_builtins(runtime_path(root))]
     inventory = {}
     with zipfile.ZipFile(archive) as package:
         names = package.namelist()
@@ -300,7 +347,19 @@ def selftest():
         put(root / "bin/clang", mach(1))
         put(root / "lib/swift/resource", b"swift", 0o644)
         put(build / "llvm-iphoneos-arm64/lib/clang/21/include/stddef.h", b"header", 0o644)
+        slice_data = b"!<arch>\n" + b"fixture"
+        fat = struct.pack(">II", 0xcafebabe, 2)
+        fat += struct.pack(">IIIII", 0x0100000c, 0, 48, len(slice_data), 0)
+        fat += struct.pack(">IIIII", 0x0100000c, 0x80000002, 48 + len(slice_data), len(slice_data), 0)
+        fat += slice_data * 2
+        runtime = build / "llvm-macosx-arm64/lib/clang/21/lib/darwin/libclang_rt.ios.a"
+        reject(lambda: stage(root, build, "off"))
+        put(runtime, fat, 0o644)
         stage(root, build, "off")
+        assert runtime_path(root).read_bytes() == fat
+        put(runtime, fat[:-1], 0o644)
+        reject(lambda: stage(root, build, "off"))
+        put(runtime, fat, 0o644)
         assert (root / "bin/swift").read_bytes() == mach() + b"native-frontend"
         assert (root / "bin/swiftc").read_bytes() == mach() + b"native-frontend"
         assert not (root / "bin/swift").is_symlink() and not (root / "bin/swiftc").is_symlink()
@@ -318,7 +377,9 @@ def selftest():
                     if p.is_file() and p.name != omit:
                         z.write(p, PREFIX + p.relative_to(root).as_posix())
         pack()
-        assert len(verify(root, archive, "off")["files"]) == len(TOOLS) + 1
+        assert len(verify(root, archive, "off")["files"]) == len(TOOLS) + 2
+        pack("libclang_rt.ios.a")
+        reject(lambda: verify(root, archive, "off"))
         pack("llvm-ar")
         reject(lambda: verify(root, archive, "off"))
         pack()
@@ -341,7 +402,7 @@ def selftest():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("stage", "verify", "test"))
+    p.add_argument("mode", choices=("stage", "verify", "runtime", "test"))
     p.add_argument("--root", type=Path)
     p.add_argument("--build-dir", type=Path)
     p.add_argument("--archive", type=Path)
@@ -353,6 +414,8 @@ def main():
             selftest()
         elif a.mode == "stage":
             stage(a.root.resolve(), a.build_dir.resolve(), a.profile)
+        elif a.mode == "runtime":
+            print("Required iOS builtins: " + str(check_ios_builtins(runtime_path(a.root.resolve()))))
         else:
             report = json.loads(a.report.read_text())
             report["package_completeness"] = verify(a.root.resolve(), a.archive, a.profile)
