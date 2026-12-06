@@ -319,7 +319,8 @@ verify_host() {
     [[ -x "${SWIFT_INSTALL_DIR}/bin/swiftc" ]] || die "missing ${SWIFT_INSTALL_DIR}/bin/swiftc"
     [[ -x "${SWIFT_INSTALL_DIR}/bin/swift-frontend" ]] || die "missing ${SWIFT_INSTALL_DIR}/bin/swift-frontend"
     [[ -d "${SWIFT_INSTALL_DIR}/lib/swift" ]] || die "missing ${SWIFT_INSTALL_DIR}/lib/swift"
-    log "toolchain shape and primary compiler executable platforms are valid"
+    python3 "${SCRIPT_DIR}/complete-toolchain.py" runtime --root "${SWIFT_INSTALL_DIR}"
+    log "toolchain shape, primary compiler platforms and required iOS builtins are valid"
 }
 
 package_swift() {
