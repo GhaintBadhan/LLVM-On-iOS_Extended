@@ -1,19 +1,24 @@
-name: V4 missing components - recover and plan only
+name: V4 - Incremental SourceKit and clangd
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: modular-v4-missing-components
+  group: modular-v4-language-services
   cancel-in-progress: false
 jobs:
-  recover-and-plan:
-    if: github.ref == 'refs/heads/modular-v4-missing-components'
+  language-service:
+    if: github.ref == 'refs/heads/modular-v4-language-services'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [sourcekit, clangd]
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write
     env:
+      SERVICE: ${{ matrix.service }}
       CHECKPOINT_TAG: checkpoint-47614512165-1
       CHECKPOINT_PIN: 1d665b005384f819e796f1dad2ba0957b55ca45467fa21c3a2a0193fdfdee834
       SWIFT_BRANCH: swift-6.4.2-RELEASE
@@ -37,177 +42,237 @@ jobs:
           GITHUB_SHA="$producer" bash Scripts/checkpoint-release.sh restore
           test "$(git -C .compiler-workspace/llvm-project rev-parse HEAD)" = fb5f84d903a3b4e7aea15cd5666598a46f56c833
           test "$(git -C .compiler-workspace/swift rev-parse HEAD)" = 83eb12448e4323abbf81b0153dced2faff02d22f
-      - name: Recover already-built iOS target runtimes
-        id: recover
+      - name: Reconfigure only requested service and gate dry run
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/missing-audit"
-          mkdir "$RUNNER_TEMP/runtime-candidate"
+          mkdir "$RUNNER_TEMP/service-audit"
           python3 - <<'PY'
-          import hashlib,json,os,re,shutil,subprocess
-          from pathlib import Path
-          root=Path(".compiler-workspace/build/LLVMClangSwift_iphoneos/llvm-macosx-arm64/lib/clang/21/lib/darwin")
-          tmp=Path(os.environ["RUNNER_TEMP"])
-          out=tmp/"runtime-candidate"
-          records={}
-          required={"libclang_rt.ios.a","libclang_rt.profile_ios.a","libclang_rt.asan_ios_dynamic.dylib","libclang_rt.ubsan_ios_dynamic.dylib"}
-          pattern=re.compile(r"libclang_rt\.(?:ios|[a-zA-Z0-9_]+_ios(?:_dynamic)?)\.(?:a|dylib)")
-          for p in sorted(root.iterdir()):
-              if not p.is_file() or not pattern.fullmatch(p.name) or p.name.startswith("libclang_rt.cc_kext"):
-                  continue
-              try:
-                  archs=subprocess.check_output(["xcrun","lipo","-archs",str(p)],text=True).split()
-                  assert "arm64" in archs and set(archs)<={"arm64","arm64e"},archs
-                  for a in archs:
-                      meta=subprocess.check_output(["xcrun","otool","-arch",a,"-l",str(p)],text=True)
-                      platforms=re.findall(r"(?m)^\s*platform\s+(\S+)\s*$",meta)
-                      legacy=re.findall(r"(?m)^\s*cmd\s+(LC_VERSION_MIN_\S+)\s*$",meta)
-                      assert platforms or legacy,"No platform metadata"
-                      assert all(v.upper() in {"2","IOS","IPHONEOS"} for v in platforms),platforms
-                      assert all(v=="LC_VERSION_MIN_IPHONEOS" for v in legacy),legacy
-                  digest=hashlib.sha256(p.read_bytes()).hexdigest()
-                  if p.name=="libclang_rt.ios.a":
-                      assert digest=="7e5550fb25122b35493db79c5138af802adf6747e66b0e3c8606d32364d30277"
-                  shutil.copy2(p,out/p.name)
-                  records[p.name]={"status":"recovered-platform-checked","sha256":digest,"bytes":p.stat().st_size,"architectures":archs}
-              except (AssertionError,OSError,subprocess.CalledProcessError) as e:
-                  records[p.name]={"status":"rejected","reason":str(e)}
-          passed={n for n,r in records.items() if r["status"]=="recovered-platform-checked"}
-          manifest={"llvm_revision":"fb5f84d903a3b4e7aea15cd5666598a46f56c833","checkpoint":os.environ["CHECKPOINT_TAG"],
-                    "files":records,"missing_required":sorted(required-passed),
-                    "status":"recovery-only; linking and device execution pending"}
-          (tmp/"missing-audit/runtime-inventory.json").write_text(json.dumps(manifest,indent=2)+"\n")
-          (out/"runtime-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
-          print(json.dumps(manifest,indent=2))
-          PY
-          (cd "$RUNNER_TEMP/runtime-candidate"; shasum -a 256 ./* > "$RUNNER_TEMP/runtime-SHA256SUMS"; mv "$RUNNER_TEMP/runtime-SHA256SUMS" SHA256SUMS; shasum -a 256 -c SHA256SUMS)
-          (cd "$RUNNER_TEMP/runtime-candidate"; zip -q "$RUNNER_TEMP/V4-Recovered-iOS-Runtimes.zip" ./*)
-          unzip -tq "$RUNNER_TEMP/V4-Recovered-iOS-Runtimes.zip"
-      - name: Preserve recovered files in durable draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          shasum -a 256 V4-Recovered-iOS-Runtimes.zip > V4-Recovered-iOS-Runtimes.zip.sha256
-          tag="v4-runtime-recovery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "V4 recovered runtime candidates $tag" \
-            --notes "Recovered from verified compiler checkpoint; inventory identifies omissions; not device-tested; redistribution review pending." \
-            V4-Recovered-iOS-Runtimes.zip V4-Recovered-iOS-Runtimes.zip.sha256 missing-audit/runtime-inventory.json
-          # Use the explicit repository for every release operation, because
-          # RUNNER_TEMP is outside the checkout. Allow for API propagation.
-          for attempt in 1 2 3 4 5; do
-            rid="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$tag" '.[] | select(.draft == true and .tag_name == $tag) | .id')"
-            if [[ "$rid" =~ ^[0-9]+$ ]]; then
-              gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > "$RUNNER_TEMP/runtime-remote.json"
-              if python3 - <<'PY'
-          import hashlib,json
-          from pathlib import Path
-          assets=json.loads(Path("runtime-remote.json").read_text())
-          expected=[Path("V4-Recovered-iOS-Runtimes.zip"),Path("V4-Recovered-iOS-Runtimes.zip.sha256"),Path("missing-audit/runtime-inventory.json")]
-          for p in expected:
-              matches=[a for a in assets if a["name"]==p.name and a["state"]=="uploaded"]
-              if len(matches)!=1 or matches[0]["size"]!=p.stat().st_size:
-                  raise SystemExit(1)
-              with p.open("rb") as f:
-                  pin="sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
-              if matches[0].get("digest") != pin:
-                  raise SystemExit(1)
-          PY
-              then
-                echo "Recovered runtime draft: $tag (all asset hashes verified)" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-            fi
-            sleep 5
-          done
-          echo "::error::Draft created but remote asset confirmation incomplete; inspect release $tag."
-          exit 1
-      - name: Inspect exact incremental SourceKit and clangd build plans
-        if: ${{ !cancelled() && steps.recover.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json,os,re,subprocess
+          import json,os,re,shlex,subprocess
           from pathlib import Path
           root=Path(".compiler-workspace").resolve()
-          build=root/"build/LLVMClangSwift_iphoneos"
-          out=Path(os.environ["RUNNER_TEMP"])/"missing-audit"
-          def cache(p):
-              return {m[1]:m[2] for line in (p/"CMakeCache.txt").read_text().splitlines()
+          base=root/"build/LLVMClangSwift_iphoneos"
+          out=Path(os.environ["RUNNER_TEMP"])/"service-audit"
+          name=os.environ["SERVICE"]
+          d=base/("llvm-iphoneos-arm64" if name=="clangd" else "swift-iphoneos-arm64")
+          def cache():
+              return {m[1]:m[2] for line in (d/"CMakeCache.txt").read_text().splitlines()
                       if (m:=re.match(r"^([^#/:][^:]*):[^=]+=(.*)$",line))}
           def run(args,log):
-              with log.open("w") as f:
-                  return subprocess.run(args,stdout=f,stderr=subprocess.STDOUT).returncode
+              with (out/log).open("w") as f:
+                  subprocess.run(args,stdout=f,stderr=subprocess.STDOUT,check=True)
+          def inventory():
+              result={}
+              for directory in (base/"llvm-iphoneos-arm64",base/"swift-iphoneos-arm64"):
+                  for p in directory.rglob("*"):
+                      if not p.is_file() or p.is_symlink(): continue
+                      if p.suffix in (".o",".a",".dylib") or (p.parent.name=="bin" and p.name in {"clang","clang++","lld","ld64.lld","swift","swiftc","swift-frontend"}):
+                          s=p.stat()
+                          result[str(p.relative_to(base))]=[s.st_size,s.st_mtime_ns]
+              return result
+          # Record existing objects and libraries before configuration, not just the primary tools.
+          original=inventory()
+          assert original,"No prior compiled objects or libraries found"
+          (out/"protected-outputs.json").write_text(json.dumps(original))
+          before=cache()
+          (out/"before-cache.txt").write_text((d/"CMakeCache.txt").read_text())
+          assert before["CMAKE_GENERATOR"]=="Ninja"
+          assert "iPhoneOS" in before["CMAKE_OSX_SYSROOT"] and "iPhoneSimulator" not in before["CMAKE_OSX_SYSROOT"]
+          source=Path(before["CMAKE_HOME_DIRECTORY"]).resolve()
+          assert source.is_relative_to(root)
+          if name=="clangd":
+              assert before.get("LLVM_ENABLE_PROJECTS")=="clang;lld",before.get("LLVM_ENABLE_PROJECTS")
+              flags=["-DCLANG_ENABLE_CLANGD:BOOL=ON","-DCLANGD_BUILD_XPC:BOOL=OFF",
+                     "-DCLANGD_ENABLE_REMOTE:BOOL=OFF","-DLLVM_TOOL_CLANG_TOOLS_EXTRA_BUILD:BOOL=ON",
+                     "-DLLVM_ENABLE_PROJECTS=clang;lld;clang-tools-extra"]
+              target,limit="clangd",602
+          else:
+              flags=["-DSWIFT_BUILD_SOURCEKIT:BOOL=ON","-DSWIFT_ENABLE_DISPATCH:BOOL=ON",
+                     "-DSWIFT_ENABLE_SOURCEKIT_TESTS:BOOL=OFF"]
+              target,limit="sourcekitdInProc",48
+          run(["cmake","-S",str(source),"-B",str(d),*flags],"configure.log")
+          after=cache()
+          (out/"after-cache.txt").write_text((d/"CMakeCache.txt").read_text())
           protected=("CMAKE_HOME_DIRECTORY","CMAKE_GENERATOR","CMAKE_C_COMPILER","CMAKE_CXX_COMPILER",
                      "CMAKE_Swift_COMPILER","CMAKE_C_COMPILER_TARGET","CMAKE_CXX_COMPILER_TARGET",
                      "CMAKE_OSX_ARCHITECTURES","CMAKE_OSX_SYSROOT","CMAKE_OSX_DEPLOYMENT_TARGET",
                      "CMAKE_BUILD_TYPE","CMAKE_C_FLAGS","CMAKE_CXX_FLAGS","LLVM_TARGETS_TO_BUILD",
                      "LLVM_HOST_TRIPLE","LLVM_ENABLE_LTO","SWIFT_TOOLS_ENABLE_LTO")
-          results={}
-          for name,dirname in (("clangd","llvm-iphoneos-arm64"),("sourcekit","swift-iphoneos-arm64")):
-              d=build/dirname
-              result={}
-              try:
-                  before=cache(d)
-                  (out/(name+"-before-cache.txt")).write_text((d/"CMakeCache.txt").read_text())
-                  assert before["CMAKE_GENERATOR"]=="Ninja"
-                  assert "iPhoneOS" in before["CMAKE_OSX_SYSROOT"] and "iPhoneSimulator" not in before["CMAKE_OSX_SYSROOT"]
-                  source=Path(before["CMAKE_HOME_DIRECTORY"]).resolve()
-                  assert source.is_relative_to(root)
-                  if name=="clangd":
-                      projects=before.get("LLVM_ENABLE_PROJECTS","").split(";")
-                      projects=[p for p in projects if p]
-                      if projects and "clang-tools-extra" not in projects:
-                          projects.append("clang-tools-extra")
-                      flags=["-DCLANG_ENABLE_CLANGD:BOOL=ON","-DCLANGD_BUILD_XPC:BOOL=OFF",
-                             "-DCLANGD_ENABLE_REMOTE:BOOL=OFF","-DLLVM_TOOL_CLANG_TOOLS_EXTRA_BUILD:BOOL=ON"]
-                      if projects: flags.append("-DLLVM_ENABLE_PROJECTS="+ ";".join(projects))
-                      candidates=("clangd",)
-                  else:
-                      flags=["-DSWIFT_BUILD_SOURCEKIT:BOOL=ON","-DSWIFT_ENABLE_DISPATCH:BOOL=ON",
-                             "-DSWIFT_ENABLE_SOURCEKIT_TESTS:BOOL=OFF"]
-                      candidates=("sourcekitdInProc","sourcekit-inproc","libsourcekitdInProc.dylib")
-                  result["cmake_overrides"]=flags
-                  rc=run(["cmake","-S",str(source),"-B",str(d),*flags],out/(name+"-configure.log"))
-                  assert rc==0,"CMake configuration failed; inspect log"
-                  after=cache(d)
-                  (out/(name+"-after-cache.txt")).write_text((d/"CMakeCache.txt").read_text())
-                  changed={k:[before.get(k),after.get(k)] for k in protected if before.get(k)!=after.get(k)}
-                  result["protected_cache_changes"]=changed
-                  assert not changed,"Unexpected compiler configuration changes"
-                  rc=run(["ninja","-C",str(d),"-t","targets","all"],out/(name+"-targets.txt"))
-                  assert rc==0,"Cannot inspect Ninja targets"
-                  targets={line.split(": ",1)[0] for line in (out/(name+"-targets.txt")).read_text().splitlines()}
-                  target=next((t for t in candidates if t in targets),None)
-                  assert target,"No known native target; inspect target inventory"
-                  result["target"]=target
-                  rc=run(["ninja","-C",str(d),"-n","-v",target],out/(name+"-dry-run.log"))
-                  assert rc==0,"Dry run failed"
-                  lines=(out/(name+"-dry-run.log")).read_text().splitlines()
-                  steps=[l for l in lines if re.match(r"^\[\d+/\d+\]",l)]
-                  result.update(status="dry-run-only",planned_commands=len(steps),
-                                possible_core_rebuild_commands=sum(bool(re.search(r"(/| )lib/(?:AST|Sema|CodeGen|IRGen|SIL|Frontend|Transforms)/",l)) for l in steps),
-                                note="Command count is not a complete dependency classification; review full dry-run log")
-              except (OSError,KeyError,AssertionError,subprocess.CalledProcessError) as e:
-                  result.update(status="blocked",reason=str(e))
-              results[name]=result
-          swiftpm=root/"swiftpm"
-          host=subprocess.run(["xcrun","swift","--version"],capture_output=True,text=True)
-          results["swiftpm"]={"source_present":(swiftpm/"Package.swift").is_file(),
-                              "host_swift":host.stdout.strip(),"status":"separate library cross-build not started",
-                              "note":"Check exact host Swift version and local dependency graph before attempting cross-build"}
-          (out/"incremental-plan.json").write_text(json.dumps(results,indent=2)+"\n")
-          print(json.dumps(results,indent=2))
+          changed={k:[before.get(k),after.get(k)] for k in protected if before.get(k)!=after.get(k)}
+          assert not changed,changed
+          run(["ninja","-C",str(d),"-t","targets","all"],"targets.txt")
+          assert target in {l.split(": ",1)[0] for l in (out/"targets.txt").read_text().splitlines()}
+          run(["ninja","-C",str(d),"-n","-v",target],"dry-run.log")
+          steps=[l for l in (out/"dry-run.log").read_text().splitlines() if re.match(r"^\[\d+/\d+\]",l)]
+          suspicious=[l for l in steps if re.search(r"(/| )lib/(?:AST|Sema|CodeGen|IRGen|SIL|Frontend|Transforms)/",l)]
+          # Also refuse explicit compile output paths that already existed in the checkpoint.
+          old_outputs=[]
+          for line in steps:
+              try: args=shlex.split(re.sub(r"^\[\d+/\d+\]\s*","",line))
+              except ValueError: continue
+              for i,token in enumerate(args[:-1]):
+                  if token != "-o": continue
+                  p=(d/args[i+1]).resolve()
+                  if p.is_relative_to(base) and str(p.relative_to(base)) in original:
+                      old_outputs.append(str(p.relative_to(base)))
+          report={"service":name,"target":target,"planned_commands":len(steps),"limit":limit,
+                  "protected_cache_changes":changed,"possible_core_rebuild_commands":len(suspicious),
+                  "existing_compile_outputs":sorted(set(old_outputs)),
+                  "checkpoint":os.environ["CHECKPOINT_TAG"],"existing_outputs_tracked":len(original)}
+          (out/"plan.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          assert 0<len(steps)<=limit and not suspicious and not old_outputs,"Dry run differs from approved incremental scope"
+          current=inventory()
+          assert all(current.get(k)==v for k,v in original.items()),"Configuration changed existing compiled outputs"
           PY
-      - name: Upload audit reports (no compiler binaries or source)
-        uses: actions/upload-artifact@v4
+      - name: Compile only the approved language-service target
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/service-audit"
+          base=".compiler-workspace/build/LLVMClangSwift_iphoneos"
+          if [[ "$SERVICE" == clangd ]]; then
+            dir="$base/llvm-iphoneos-arm64"
+            target=clangd
+          else
+            dir="$base/swift-iphoneos-arm64"
+            target=sourcekitdInProc
+          fi
+          # No clean, install-all, make all, Swift build-script, or full compiler target.
+          ninja -C "$dir" -j 3 -v "$target" 2>&1 | tee "$out/build.log"
+      - name: Verify unchanged compiler outputs and native candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,re,shutil,subprocess
+          from pathlib import Path
+          root=Path(".compiler-workspace").resolve()
+          base=root/"build/LLVMClangSwift_iphoneos"
+          tmp=Path(os.environ["RUNNER_TEMP"])
+          out=tmp/"service-audit"
+          name=os.environ["SERVICE"]
+          original=json.loads((out/"protected-outputs.json").read_text())
+          changed=[]
+          for rel,old in original.items():
+              p=base/rel
+              if not p.is_file(): changed.append(rel); continue
+              s=p.stat()
+              if [s.st_size,s.st_mtime_ns]!=old: changed.append(rel)
+          (out/"existing-output-check.json").write_text(json.dumps({"tracked":len(original),"changed":changed},indent=2)+"\n")
+          assert not changed,"Existing compiler objects or libraries changed; candidate not approved"
+          candidate=tmp/"service-candidate"
+          candidate.mkdir()
+          if name=="clangd":
+              binary=base/"llvm-iphoneos-arm64/bin/clangd"
+              dest=candidate/"bin"/"clangd"
+              dest.parent.mkdir()
+              shutil.copy2(binary,dest)
+              expected_kind="EXECUTE"
+          else:
+              d=base/"swift-iphoneos-arm64"
+              matches={p.resolve() for p in d.rglob("sourcekitdInProc") if p.is_file() and any(a.name=="sourcekitdInProc.framework" for a in p.parents)}
+              matches|={p.resolve() for p in d.rglob("libsourcekitdInProc.dylib") if p.is_file()}
+              assert len(matches)==1,[str(p) for p in matches]
+              binary=next(iter(matches))
+              framework=next((p for p in binary.parents if p.name=="sourcekitdInProc.framework"),None)
+              if framework:
+                  for p in framework.rglob("*"):
+                      if p.is_symlink(): assert p.resolve(strict=True).is_relative_to(framework.resolve()),str(p)
+                  shutil.copytree(framework,candidate/framework.name,symlinks=True)
+                  dest=candidate/framework.name/binary.relative_to(framework)
+              else:
+                  dest=candidate/binary.name
+                  shutil.copy2(binary,dest)
+              headers=root/"swift/tools/SourceKit/tools/sourcekitd/include/sourcekitd"
+              assert (headers/"sourcekitd.h").is_file()
+              shutil.copytree(headers,candidate/"include/sourcekitd")
+              symbols=subprocess.check_output(["xcrun","nm","-gUj",str(binary)],text=True).splitlines()
+              assert {"_sourcekitd_initialize","_sourcekitd_send_request_sync"}<=set(symbols)
+              expected_kind="DYLIB"
+          def command(*args): return subprocess.check_output(args,text=True)
+          arch=command("xcrun","lipo","-archs",str(dest)).split()
+          assert arch==["arm64"],arch
+          kind=command("xcrun","otool","-hv",str(dest))
+          assert re.search(r"\b"+expected_kind+r"\b",kind),kind
+          meta=command("xcrun","vtool","-show-build",str(dest))
+          assert re.search(r"(?m)^\s*platform\s+IOS\s*$",meta),meta
+          floors=re.findall(r"(?m)^\s*minos\s+(\d+(?:\.\d+)*)",meta)
+          assert len(floors)==1 and (0,)<tuple(map(int,floors[0].split(".")))<= (17,0,0),floors
+          deps=command("xcrun","otool","-L",str(dest))
+          for line in deps.splitlines()[1:]:
+              dep=line.strip().split(" (",1)[0]
+              assert dep.startswith(("/usr/lib/","/System/Library/","@rpath/","@loader_path/","@executable_path/")),dep
+              assert not any(x in dep for x in ("/Users/runner/","/Applications/Xcode", ".compiler-workspace")),dep
+          (candidate/"platform.txt").write_text(meta)
+          (candidate/"dependencies.txt").write_text(deps)
+          shutil.copy2(out/"plan.json",candidate/"plan.json")
+          records={}
+          for p in sorted(candidate.rglob("*")):
+              if p.is_symlink():
+                  records[p.relative_to(candidate).as_posix()]={"symlink":os.readlink(p)}
+              elif p.is_file():
+                  with p.open("rb") as f: pin=hashlib.file_digest(f,"sha256").hexdigest()
+                  records[p.relative_to(candidate).as_posix()]={"sha256":pin,"size":p.stat().st_size}
+          report={"service":name,"status":"native build and static candidate checks passed",
+                  "swift_revision":"83eb12448e4323abbf81b0153dced2faff02d22f",
+                  "llvm_revision":"fb5f84d903a3b4e7aea15cd5666598a46f56c833",
+                  "checkpoint":os.environ["CHECKPOINT_TAG"],"existing_outputs_unchanged":len(original),
+                  "binary":dest.relative_to(candidate).as_posix(),"files":records,
+                  "dependency_closure":"not certified; load commands recorded for integration",
+                  "device_execution":"not tested","nyxian_integration":"not tested"}
+          (candidate/"candidate-manifest.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("Native candidate validated; previous compiled outputs unchanged.")
+          PY
+          cd "$RUNNER_TEMP/service-candidate"
+          archive="$RUNNER_TEMP/V4-$SERVICE-candidate.tar.gz"
+          tar -czf "$archive" .
+          gzip -t "$archive"
+          tar -tzf "$archive" >/dev/null
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "V4-$SERVICE-candidate.tar.gz" > "V4-$SERVICE-candidate.tar.gz.sha256"
+          shasum -a 256 -c "V4-$SERVICE-candidate.tar.gz.sha256"
+      - name: Preserve individual verified candidate in draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="v4-$SERVICE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          archive="V4-$SERVICE-candidate.tar.gz"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "V4 $SERVICE incremental candidate $tag" \
+            --notes "Matching compiler checkpoint; native build and static checks passed; device and integration verification pending." \
+            "$archive" "$archive.sha256" service-candidate/candidate-manifest.json
+          for attempt in 1 2 3 4 5 6; do
+            rid="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$tag" '.[] | select(.draft == true and .tag_name == $tag) | .id')"
+            if [[ "$rid" =~ ^[0-9]+$ ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > service-remote.json
+              if python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          archive=Path("V4-"+os.environ["SERVICE"]+"-candidate.tar.gz")
+          remote=json.loads(Path("service-remote.json").read_text())
+          for p in (archive,Path(str(archive)+".sha256"),Path("service-candidate/candidate-manifest.json")):
+              found=[a for a in remote if a["name"]==p.name and a["state"]=="uploaded"]
+              with p.open("rb") as f: pin=hashlib.file_digest(f,"sha256").hexdigest()
+              if len(found)!=1 or found[0]["size"]!=p.stat().st_size or found[0].get("digest")!="sha256:"+pin:
+                  raise SystemExit(1)
+          PY
+              then
+                echo "Verified draft: $tag" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "::error::Draft upload confirmation incomplete; inspect release $tag."
+          exit 1
+      - name: Preserve audit and build diagnostics independently
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: v4-missing-component-audit
-          path: |
-            ${{ runner.temp }}/missing-audit/
+          name: v4-${{ matrix.service }}-diagnostics
+          path: ${{ runner.temp }}/service-audit/
           if-no-files-found: warn
