@@ -70,9 +70,15 @@ jobs:
           mkdir "$probe"
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
           cat > "$probe/probe.c" <<'C'
-          volatile __int128 dividend = 123;
-          volatile __int128 divisor = 7;
-          int main(void) { return (int)(dividend / divisor); }
+          /* Darwin excludes divti3; explicitly reference a non-excluded builtin. */
+          extern __int128 __muloti4(__int128, __int128, int *);
+          volatile __int128 lhs = 123;
+          volatile __int128 rhs = 7;
+          int main(void) {
+              int overflow = 0;
+              __int128 result = __muloti4(lhs, rhs, &overflow);
+              return overflow || result != 861;
+          }
           C
           for arch in arm64 arm64e; do
             if ! xcrun lipo -verify_arch "$arch" "$archive" 2>/dev/null; then
@@ -98,15 +104,25 @@ jobs:
           print("Device iOS archive metadata verified.")
           PY
             xcrun nm -gUj "$thin" | LC_ALL=C sort -u > "$out/$arch-exports.txt"
-            grep -Fxq '___divti3' "$out/$arch-exports.txt"
+            grep -Fxq '___muloti4' "$out/$arch-exports.txt" || {
+              echo "::error::$arch archive lacks expected __muloti4."; exit 1; }
+            echo "$arch archive symbol check passed."
             xcrun --sdk iphoneos clang -target "$arch-apple-ios17.0" -isysroot "$sdk" \
               -O0 -fno-stack-protector -c "$probe/probe.c" -o "$probe/$arch.o"
-            xcrun nm -u "$probe/$arch.o" | grep -Eq '___divti3$'
+            xcrun nm -u "$probe/$arch.o" > "$out/$arch-probe-undefined.txt"
+            grep -Eq '___muloti4$' "$out/$arch-probe-undefined.txt" || {
+              echo "::error::$arch probe lacks expected builtin reference."; exit 1; }
+            echo "$arch probe object reference verified."
             xcrun --sdk iphoneos clang -target "$arch-apple-ios17.0" -isysroot "$sdk" \
-              -nostdlib "$probe/$arch.o" "$thin" -lSystem -Wl,-e,_main -o "$probe/$arch-probe"
+              -nostdlib "$probe/$arch.o" "$thin" -lSystem -Wl,-e,_main \
+              -Wl,-map,"$out/$arch-link-map.txt" -o "$probe/$arch-probe"
             xcrun vtool -show-build "$probe/$arch-probe" > "$out/$arch-probe-platform.txt"
             grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$out/$arch-probe-platform.txt"
-            xcrun nm "$probe/$arch-probe" | grep -Eq '[[:space:]][Tt][[:space:]]+___divti3$'
+            xcrun nm "$probe/$arch-probe" > "$out/$arch-linked-symbols.txt"
+            grep -Eq '[[:space:]][Tt][[:space:]]+___muloti4$' "$out/$arch-linked-symbols.txt" || {
+              echo "::error::$arch linked builtin definition missing."; exit 1; }
+            grep -F "$thin" "$out/$arch-link-map.txt" > "$out/$arch-linked-archive-members.txt" || {
+              echo "::error::$arch linker map does not identify recovered archive."; exit 1; }
             echo "$arch explicit runtime link probe passed."
           done
           printf 'validation=host-link-tested;device-execution-pending\n' >> "$out/provenance.txt"
@@ -133,3 +149,27 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$rid/assets" | jq -r '.[] | select(.state == "uploaded") | [.name,.size] | @tsv' | LC_ALL=C sort > "$RUNNER_TEMP/runtime-remote.tsv"
           cmp "$RUNNER_TEMP/runtime-expected.tsv" "$RUNNER_TEMP/runtime-remote.tsv"
           printf 'Recovered runtime draft: **%s**\n\nArchive SHA-256: \x60%s\x60\n\nHost link verified; device tests pending.\n' "$tag" "$(shasum -a 256 libclang_rt.ios.a | awk '{print $1}')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve recovered runtime and diagnostics if validation fails
+        if: failure() && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/runtime-recovery"
+          if [[ ! -s "$out/libclang_rt.ios.a" || ! -s "$out/provenance.txt" ]]; then
+            echo "No recovered archive to preserve."
+            exit 0
+          fi
+          cd "$out"
+          printf 'validation=failed-or-incomplete;not-approved-for-integration\n' >> provenance.txt
+          rm -f SHA256SUMS
+          shasum -a 256 ./* > "$RUNNER_TEMP/runtime-unverified-SHA256SUMS"
+          mv "$RUNNER_TEMP/runtime-unverified-SHA256SUMS" SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          tag="runtime-ios-unverified-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "UNVERIFIED recovered iOS builtins $tag" \
+            --notes "Diagnostics only. Validation failed or incomplete. Do not integrate or publish." ./*
+          printf 'Unverified recovery draft: **%s** (not approved for integration).\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
