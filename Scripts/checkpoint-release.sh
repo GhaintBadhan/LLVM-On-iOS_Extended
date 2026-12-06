@@ -93,15 +93,18 @@ restore)
   test ! -e "$root"
   id="$(release_id "$tag")"
   [[ "$id" =~ ^[0-9]+$ ]]
-  legacy_commit="87b0a26b469d0811aa02ed73fc17bbfda8188036"
-  legacy_tag="checkpoint-47579588389-1"
-  legacy_pin="b881377206cdbff432219634faad729bc2a85a1295c7802ce2168a94033f0a0e"
+  legacy_commit="b4d5ed061acdc6018fdbe6ab6024a7f13841af15"
+  legacy_tag="checkpoint-47614512165-1"
   migrate=false
   if [[ "$tag" == "$legacy_tag" && "$GITHUB_SHA" != "$legacy_commit" ]]; then
-    # Narrow, one-cohort migration only. No arbitrary cross-revision restore.
-    [[ "$id" == 470840732 ]]
-    [[ -z "${CHECKPOINT_PIN:-}" || "$CHECKPOINT_PIN" == "$legacy_pin" ]]
-    CHECKPOINT_PIN="$legacy_pin"
+    # Accept only the specific successful Swift checkpoint from run 65.
+    # The operator must supply its independently recorded run-summary pin.
+    # No arbitrary cross-revision migration or unpinned migration is allowed.
+    if [[ ! "${CHECKPOINT_PIN:-}" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "Migration requires the exact SHA256SUMS pin from workflow #65 summary."
+      exit 1
+    fi
+    legacy_pin="$CHECKPOINT_PIN"
     test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.target_commitish')" = "$legacy_commit"
     git -C "$GITHUB_WORKSPACE" cat-file -e "$legacy_commit^{commit}"
     git -C "$GITHUB_WORKSPACE" merge-base --is-ancestor "$legacy_commit" "$GITHUB_SHA"
@@ -163,7 +166,7 @@ restore)
       test -f "$root/$f" && test ! -L "$root/$f"
       cp -p "$GITHUB_WORKSPACE/$f" "$root/$f"
     done
-    printf '%s\n' "$legacy_commit $legacy_tag $legacy_pin" > "$root/.nyxian-checkpoint/migrated-from.txt"
+    printf '%s\n' "$legacy_commit $legacy_tag $legacy_pin" >> "$root/.nyxian-checkpoint/migrated-from.txt"
     echo "Migrated verified checkpoint; compiler inputs and build state unchanged."
   fi
   cmp "$root/Makefile" "$GITHUB_WORKSPACE/Makefile"
