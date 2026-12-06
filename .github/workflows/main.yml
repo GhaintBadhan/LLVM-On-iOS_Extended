@@ -1,7 +1,7 @@
 name: LLVM-On-iOS baseline
 on:
   push:
-    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion, modular-v3-performance, modular-v3-packaging-recovery, modular-v3-native-utilities-recovery]
+    branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion, modular-v3-performance, modular-v3-packaging-recovery, modular-v3-native-utilities-recovery, modular-v3-assembly-recovery]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -136,19 +136,36 @@ jobs:
     runs-on: ${{ inputs.runner_image }}
     timeout-minutes: 150
     permissions:
-      contents: read
+      # Draft releases require repository push access. The restore script
+      # only performs GET requests; do not publish or change the release.
+      contents: write
     env:
       COMPONENT_TAG: ${{ inputs.component_tag }}
       COMPONENT_PIN: ${{ inputs.component_pin }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Restore exact pinned component inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set -euo pipefail
           test "$(uname -m)" = arm64
-          bash Scripts/component-release.sh restore
+          producer="$GITHUB_SHA"
+          if [[ "$COMPONENT_TAG" == components-47621051890-1 ]]; then
+            producer=4388668b7e6914e9638344ee2e980ce9679dfb41
+            # Permit only this exact independently recorded transport cohort.
+            [[ "$COMPONENT_PIN" == 47faf331d9873b12b13efd903bc9967fcb071431d41283945fdffb5b1bf0d54f ]]
+            git merge-base --is-ancestor "$producer" "$GITHUB_SHA"
+            git diff --exit-code "$producer" "$GITHUB_SHA" -- Makefile Scripts
+            echo "Verified unchanged producer assembly and validation scripts: $producer"
+          fi
+          # Override only the script process's expected producer identity.
+          # The original pinned manifest and its integrity checks stay intact.
+          GITHUB_SHA="$producer" bash Scripts/component-release.sh restore
       - name: Reassemble without compiler source builds
         run: |
           set -euo pipefail
