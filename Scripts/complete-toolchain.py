@@ -89,7 +89,7 @@ def utility_plan(build, missing):
     require(source.is_dir() and Path(cache["CMAKE_HOME_DIRECTORY"]).resolve() == source.resolve(),
             "Unexpected LLVM source tree in existing cache")
     require(cache["CMAKE_GENERATOR"] == "Ninja", "Expected existing Ninja LLVM build")
-    require(re.fullmatch(r"arm64-apple-ios17(?:\\.0+)?", cache["LLVM_HOST_TRIPLE"]),
+    require(re.fullmatch(r"arm64-apple-ios17(?:[.]0+)?", cache["LLVM_HOST_TRIPLE"]),
             "Unexpected LLVM host triple")
     require(cache["CMAKE_OSX_ARCHITECTURES"] == "arm64", "Expected arm64 LLVM build")
     require("iPhoneOS" in cache["CMAKE_OSX_SYSROOT"] and "iPhoneSimulator" not in cache["CMAKE_OSX_SYSROOT"],
@@ -119,6 +119,10 @@ def repair_llvm_utilities(build, missing):
                 "CMAKE_C_COMPILER_TARGET", "CMAKE_CXX_COMPILER_TARGET", "CMAKE_BUILD_TYPE",
                 "CMAKE_C_FLAGS", "CMAKE_CXX_FLAGS", "CMAKE_TOOLCHAIN_FILE"):
         require(before.get(key) == after.get(key), "Unexpected LLVM cache change: " + key)
+    for target in targets:
+        key = "LLVM_TOOL_" + target.upper().replace("-", "_") + "_BUILD"
+        require(after.get(key, "").upper() in ("ON", "TRUE", "YES", "1"),
+                "LLVM utility directory remains disabled: " + target)
     subprocess.run(["ninja", "-C", str(llvm), "-n", *targets], check=True)
     subprocess.run(["cmake", "--build", str(llvm), "--parallel", "2", "--target", *targets], check=True)
     print("Requested native LLVM utility build finished; checking actual Mach-O files.", flush=True)
@@ -268,7 +272,11 @@ def selftest():
         reject(lambda: utility_plan(build, ["llvm-ar"]))
         cache.write_text(content)
         from unittest.mock import patch
-        with patch.object(subprocess, "run") as run:
+        def fake_run(command, **kwargs):
+            if command[:2] == ["cmake", "-S"]:
+                cache.write_text(content.replace("LLVM_TOOL_LLVM_AR_BUILD:BOOL=NO",
+                                                 "LLVM_TOOL_LLVM_AR_BUILD:BOOL=ON"))
+        with patch.object(subprocess, "run", side_effect=fake_run) as run:
             repair_llvm_utilities(build, ["llvm-ar", "llvm-ranlib", "llvm-nm"])
             assert run.call_count == 3
             assert run.call_args_list[0].args[0][-1] == overrides[0]
