@@ -1,4 +1,4 @@
-name: LLVM-On-iOS baseline
+name: LLVM-On-iOS V4 comprehensive compiler candidate
 on:
   push:
     branches: [master, phase-1-stabilization, phase-2-compiler-fixes, phase-3-modular-build, phase-4-verification, phase-5-releases, phase-6-integration, phase-7-apple-optimization, phase-8-compiler-upgrades, phase-9-language-services, phase-10-toolchain-completeness, phase-11-runtime-compatibility, phase-12-sdk-platforms, phase-13-swiftpm-compatibility, phase-13-completion, modular-toolchain-v2, modular-v2-completion, modular-v3-performance, modular-v3-packaging-recovery, modular-v3-native-utilities-recovery, modular-v3-assembly-recovery]
@@ -14,26 +14,26 @@ on:
       full_build:
         description: 'Run one bounded compiler slice (checkpoint or complete)'
         type: boolean
-        default: false
+        default: true
       native_swiftpm:
-        description: 'Experimental separate iOS 17 SwiftPM library cross-build (fresh source workspace)'
+        description: 'Separate experimental iOS SwiftPM libraries; disable when resuming compiler-only checkpoints'
         type: boolean
-        default: false
+        default: true
       swift_release:
         description: 'Reviewed coordinated Swift/LLVM source pair; 6.4.3 experimental'
         type: choice
         options: [swift-6.4.0-RELEASE, swift-6.4.2-RELEASE, swift-6.4.3-RELEASE]
-        default: swift-6.4.0-RELEASE
+        default: swift-6.4.2-RELEASE
       language_services:
         description: 'Experimental language service build; off preserves baseline'
         type: choice
         options: ['off', sourcekit, clangd, both]
-        default: 'off'
+        default: both
       backend_profile:
         description: 'baseline preserves all original backends; apple-arm64 is experimental'
         type: choice
         options: [baseline, apple-arm64]
-        default: baseline
+        default: apple-arm64
       optimization_profile:
         description: 'release is baseline; thinlto is an experimental compiler-tools optimization'
         type: choice
@@ -46,7 +46,7 @@ on:
       save_components:
         description: 'Save completed assembly inputs as a durable draft component store (extra disk/upload)'
         type: boolean
-        default: false
+        default: true
       component_tag:
         description: 'Assembly-only: existing component draft tag from this exact commit'
         type: string
@@ -72,9 +72,9 @@ on:
         type: number
         default: 180
       max_actions:
-        description: 'Maximum newly completed compiler actions per slice'
+        description: 'Maximum newly completed compiler actions per slice (soft deadline and protected Swift boundary still apply)'
         type: number
-        default: 1
+        default: 1000
 permissions:
   contents: read
 jobs:
@@ -296,6 +296,7 @@ jobs:
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --optimization-profile "$LLVM_OPTIMIZATION_PROFILE" --report ../verification-report.json
           python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
+          python3 Scripts/target-runtime-audit.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --report ../verification-report.json
           python3 Scripts/runtime-dependencies.py verify --root . --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/sdk-platforms.py verify --root . --report ../verification-report.json
           python3 Scripts/swiftpm-compatibility.py verify --root . --swift "$(xcrun --find swift)" --report ../verification-report.json
