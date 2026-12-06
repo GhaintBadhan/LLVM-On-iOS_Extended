@@ -296,7 +296,7 @@ jobs:
           python3 Scripts/backend-profile.py inventory --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_BACKEND_PROFILE" --optimization-profile "$LLVM_OPTIMIZATION_PROFILE" --report ../verification-report.json
           python3 Scripts/language-services.py --build-dir build/LLVMClangSwift_iphoneos --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/complete-toolchain.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
-          python3 Scripts/target-runtime-audit.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --report ../verification-report.json
+          python3 Scripts/target-runtime-audit.py verify --root SwiftToolchain-iphoneos --archive SwiftToolchain.zip --report ../verification-report.json --build-dir build/LLVMClangSwift_iphoneos
           python3 Scripts/runtime-dependencies.py verify --root . --profile "$LLVM_LANGUAGE_SERVICES" --report ../verification-report.json
           python3 Scripts/sdk-platforms.py verify --root . --report ../verification-report.json
           python3 Scripts/swiftpm-compatibility.py verify --root . --swift "$(xcrun --find swift)" --report ../verification-report.json
