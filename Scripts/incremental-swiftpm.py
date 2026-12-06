@@ -36,7 +36,7 @@ def run(args, env=None, log=None):
     if log is not None:
         with (audit/log).open("w") as f:
             p = subprocess.run(args, env=env, stdout=f, stderr=subprocess.STDOUT)
-            if p.returncode != 0:
+        if p.returncode != 0:
             lines=(audit/log).read_text(errors="replace").splitlines()
             for line in lines[-45:]:
                 if len(line)<=1600: print(line,flush=True)
@@ -194,7 +194,7 @@ def compatibility_libraries(external, sdk, xswiftc, host, chosen, source):
          "-Xlinker","-map","-Xlinker",linkmap,source,"-o",probe],
         log="compatibility-link-probe.log")
     platform(probe,"IOS")
-    require(symbol in run(["xcrun","nm","-gUj",probe]).splitlines(),"Compatibility probe symbol was not defined")
+    require(symbol in run(["xcrun","nm","-Uj",probe]).splitlines(),"Compatibility probe symbol was not defined")
     require(str(dest/"libswiftCompatibility56.a") in linkmap.read_text(),"Probe did not link staged compatibility archive")
     report["compatibility_probe"]="required symbol resolved from validated external archive; device execution pending"
     save()
