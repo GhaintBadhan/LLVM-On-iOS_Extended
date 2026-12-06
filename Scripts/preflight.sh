@@ -45,6 +45,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-backend-profile.py
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-compiler-version.py
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-language-services.py
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/complete-toolchain.py test
+PYTHONDONTWRITEBYTECODE=1 python3 Scripts/target-runtime-audit.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/runtime-dependencies.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/sdk-platforms.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/swiftpm-compatibility.py test
