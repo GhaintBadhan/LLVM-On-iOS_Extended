@@ -95,6 +95,14 @@ V3 preserves the Modular V2 assembly and checkpoint machinery. The Swift 6.4.2 o
 
 First build a fresh `swift-6.4.2-RELEASE`, `apple-arm64`, `release` candidate with optional services and native SwiftPM disabled, using the standard ARM64 Xcode runner. Verify actual C-family/Swift builds and CoreCompiler/MobileDevelopmentKit integration, then record repeated cold, edited and unchanged builds, wall time, peak memory, IPA size, thermals and job counts against the current device baseline. Preserve complete candidate and component stores. Compare ThinLTO in a separate fresh workspace only after this candidate passes. ThinLTO bitcode may require compatible consumer link tools; a static host probe is not a full framework ABI check. Do not activate PGO without matched representative training profiles and validation. Swift batch scheduling, incremental dependency handling, and isolated compiler workers remain consumer work; independent cross-cohort component compilation/reuse remains unimplemented.
 
+## Modular V3 — packaging recovery
+
+The Swift 6.4.2 native frontend supports the upstream legacy `swift` / `swiftc` aliases. The completeness gate prefers valid iPhoneOS executables and falls back to native `swift-frontend` for those two names, inventories every required tool before staging, and still rejects missing or nonnative tools. No compiler flags, compiler source pins, driver actions or Makefile changes are made.
+
+The reviewed recovery branch can migrate **only** checkpoint `checkpoint-47579588389-1` from producer commit `87b0a26b469d0811aa02ed73fc17bbfda8188036`, draft release ID 470840732, pinned SHA256SUMS digest `b881377206cdbff432219634faad729bc2a85a1295c7802ce2168a94033f0a0e`. Restore checks every asset, exact environment, ancestor identity, old orchestration files and a two-file diff allowlist; only the restore and staging scripts are replaced. No other cross-revision checkpoint is accepted. New checkpoints use the new producer commit.
+
+With blank `stop_after_action`, the workflow protects the next newly completed native Swift build at the observed `impl:iphoneos-arm64-swift-build` boundary. Resume the resulting checkpoint on the same recovery commit with blank `stop_after_action` again: replay skips the already-completed action, then performs remaining install/package actions. This extra checkpoint protects compiler objects even if a later verification or packaging stage fails. A checkpoint tag accidentally entered in `stop_after_action` is rejected before source fetching. Compiler and device verification still required.
+
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.

@@ -93,6 +93,26 @@ restore)
   test ! -e "$root"
   id="$(release_id "$tag")"
   [[ "$id" =~ ^[0-9]+$ ]]
+  legacy_commit="87b0a26b469d0811aa02ed73fc17bbfda8188036"
+  legacy_tag="checkpoint-47579588389-1"
+  legacy_pin="b881377206cdbff432219634faad729bc2a85a1295c7802ce2168a94033f0a0e"
+  migrate=false
+  if [[ "$tag" == "$legacy_tag" && "$GITHUB_SHA" != "$legacy_commit" ]]; then
+    # Narrow, one-cohort migration only. No arbitrary cross-revision restore.
+    [[ "$id" == 470840732 ]]
+    [[ -z "${CHECKPOINT_PIN:-}" || "$CHECKPOINT_PIN" == "$legacy_pin" ]]
+    CHECKPOINT_PIN="$legacy_pin"
+    test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.target_commitish')" = "$legacy_commit"
+    git -C "$GITHUB_WORKSPACE" cat-file -e "$legacy_commit^{commit}"
+    git -C "$GITHUB_WORKSPACE" merge-base --is-ancestor "$legacy_commit" "$GITHUB_SHA"
+    # Fail closed if anything in compiler/build orchestration besides these
+    # two reviewed packaging/restore scripts differs.
+    changed="$(git -C "$GITHUB_WORKSPACE" diff --name-only "$legacy_commit" "$GITHUB_SHA" -- Makefile Scripts | LC_ALL=C sort)"
+    expected="$(printf '%s\n' Scripts/checkpoint-release.sh Scripts/complete-toolchain.py)"
+    [[ "$changed" == "$expected" ]]
+    migrate=true
+    echo "Pinned legacy checkpoint migration: $legacy_commit -> $GITHUB_SHA"
+  fi
   gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets" |
     jq -r '.[] | select(.state == "uploaded") | [.id,.name] | @tsv' > "$dir/assets.tsv"
   for name in checkpoint-compatibility.txt checkpoint-status.json SHA256SUMS; do
@@ -104,7 +124,14 @@ restore)
     [[ "$CHECKPOINT_PIN" =~ ^[0-9a-f]{64}$ ]]
     [[ "$(shasum -a 256 "$dir/SHA256SUMS" | awk '{print $1}')" == "$CHECKPOINT_PIN" ]]
   fi
-  cmp "$dir/checkpoint-compatibility.txt" "$fingerprint"
+  if [[ "$migrate" == true ]]; then
+    # Only the producer commit may differ; all profile, path, host, SDK,
+    # tool and image identity checks remain byte-for-byte identical.
+    sed "s/^commit=$GITHUB_SHA$/commit=$legacy_commit/" "$fingerprint" > "$dir/legacy-expected.txt"
+    cmp "$dir/checkpoint-compatibility.txt" "$dir/legacy-expected.txt"
+  else
+    cmp "$dir/checkpoint-compatibility.txt" "$fingerprint"
+  fi
   awk -F '\t' '$2 ~ /^workspace\.tar\.gz\.part-[a-z][a-z][a-z]$/ {print $1 "\t" $2}' "$dir/assets.tsv" > "$dir/parts.tsv"
   test -s "$dir/parts.tsv"
   while IFS=$'\t' read -r asset name; do
@@ -125,6 +152,20 @@ restore)
   test -f "$root/swift/utils/build-script"
   test ! -e "$root/.git"
   # Ensure the build orchestration still equals the reviewed checkout.
+  if [[ "$migrate" == true ]]; then
+    mkdir "$dir/legacy"
+    git -C "$GITHUB_WORKSPACE" archive "$legacy_commit" Makefile Scripts | tar -xf - -C "$dir/legacy"
+    cmp "$root/Makefile" "$dir/legacy/Makefile"
+    diff -r -x __pycache__ "$root/Scripts" "$dir/legacy/Scripts"
+    # Replace only the two checked orchestration files; preserve all
+    # compiler sources, action ledger, Ninja databases and object timestamps.
+    for f in Scripts/checkpoint-release.sh Scripts/complete-toolchain.py; do
+      test -f "$root/$f" && test ! -L "$root/$f"
+      cp -p "$GITHUB_WORKSPACE/$f" "$root/$f"
+    done
+    printf '%s\n' "$legacy_commit $legacy_tag $legacy_pin" > "$root/.nyxian-checkpoint/migrated-from.txt"
+    echo "Migrated verified checkpoint; compiler inputs and build state unchanged."
+  fi
   cmp "$root/Makefile" "$GITHUB_WORKSPACE/Makefile"
   diff -r -x __pycache__ "$root/Scripts" "$GITHUB_WORKSPACE/Scripts"
   echo "Restored checkpoint $tag"

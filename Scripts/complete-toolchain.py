@@ -22,7 +22,10 @@ services = load("language-services")
 # These are part of the inherited compiler install-component list, or
 # compiler driver aliases. Keep Swift/LLVM versions and build flags unchanged.
 TOOLS = {
-    "swift": ("swift",), "swiftc": ("swiftc",),
+    # Swift 6.4 tools/driver/CMakeLists.txt explicitly aliases both names to
+    # swift-frontend when a standalone early Swift driver is unavailable.
+    # Keep native dedicated drivers preferred; never copy a macOS executable.
+    "swift": ("swift", "swift-frontend"), "swiftc": ("swiftc", "swift-frontend"),
     "swift-frontend": ("swift-frontend",), "clang": ("clang",),
     "clang++": ("clang++", "clang"), "ld64.lld": ("ld64.lld", "lld"),
     "llvm-ar": ("llvm-ar",), "llvm-ranlib": ("llvm-ranlib", "llvm-ar"),
@@ -63,11 +66,21 @@ def stage_tools(root, build, profile):
     tools = dict(TOOLS)
     if profile in ("clangd", "both"):
         tools["clangd"] = ("clangd",)
+    selected = {}
+    missing = []
     for name, aliases in tools.items():
-        dest = root / "bin" / name
         candidates = [directory / alias for alias in aliases for directory in dirs]
         source = next((p for p in candidates if native(p) and os.access(p, os.X_OK)), None)
-        require(source is not None, f"Missing native iPhoneOS executable: {name}")
+        if source is None:
+            missing.append(name)
+            print(f"Native tool inventory: {name}: missing; searched " +
+                  ", ".join(str(p) for p in candidates), flush=True)
+        else:
+            selected[name] = source.resolve(strict=True)
+            print(f"Native tool inventory: {name} <- {source}", flush=True)
+    require(not missing, "Missing native iPhoneOS executable(s): " + ", ".join(missing))
+    for name, source in selected.items():
+        dest = root / "bin" / name
         copy_binary(source, dest)
         require(native(dest) and not dest.is_symlink() and os.access(dest, os.X_OK), f"Invalid staged executable: {name}")
     if not list((root / "lib/clang").glob("*/include/stddef.h")):
@@ -161,13 +174,26 @@ def selftest():
         build = Path(td) / "build"
         llvm = build / "llvm-iphoneos-arm64/bin"
         for name in TOOLS:
-            if name not in ("clang++", "ld64.lld", "llvm-ranlib"):
+            if name not in ("swift", "swiftc", "clang++", "ld64.lld", "llvm-ranlib"):
                 put(llvm / name, mach())
+        # A host swift alias must not win over the native frontend.
+        put(root / "bin/swift", mach(1))
+        # No swiftc in any search path: exercise native frontend fallback.
+        put(build / "swift-iphoneos-arm64/bin/swift-frontend", mach() + b"native-frontend")
+        (llvm / "swift-frontend").unlink()
         put(llvm / "lld", mach())
         put(root / "bin/clang", mach(1))
         put(root / "lib/swift/resource", b"swift", 0o644)
         put(build / "llvm-iphoneos-arm64/lib/clang/21/include/stddef.h", b"header", 0o644)
         stage(root, build, "off")
+        assert (root / "bin/swift").read_bytes() == mach() + b"native-frontend"
+        assert (root / "bin/swiftc").read_bytes() == mach() + b"native-frontend"
+        assert not (root / "bin/swift").is_symlink() and not (root / "bin/swiftc").is_symlink()
+        # A real native driver, when present, takes precedence over the alias.
+        put(build / "swift-iphoneos-arm64/bin/swift", mach() + b"native-driver")
+        (root / "bin/swift").unlink()
+        stage(root, build, "off")
+        assert (root / "bin/swift").read_bytes() == mach() + b"native-driver"
         assert native(root / "bin/clang") and native(root / "bin/clang++")
         assert native(root / "bin/ld64.lld") and native(root / "bin/llvm-ranlib")
         archive = Path(td) / "tools.zip"
