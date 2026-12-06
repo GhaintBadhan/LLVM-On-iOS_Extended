@@ -4,6 +4,8 @@ import argparse
 import importlib.util
 import json
 import os
+import re
+import subprocess
 from pathlib import Path
 import shutil
 import stat
@@ -33,6 +35,15 @@ TOOLS = {
     "llvm-objcopy": ("llvm-objcopy",), "llvm-profdata": ("llvm-profdata",),
     "llvm-cov": ("llvm-cov",), "llvm-symbolizer": ("llvm-symbolizer",),
 }
+# llvm-ranlib is the upstream argv[0] alias for llvm-ar, not a separate
+# compilation target. LLVM_BUILD_TOOLS=OFF excludes tools from the default
+# build, but explicit targets remain available when their directories are enabled.
+UTILITY_TARGETS = {
+    "llvm-ar": "llvm-ar", "llvm-ranlib": "llvm-ar",
+    "llvm-nm": "llvm-nm", "llvm-objdump": "llvm-objdump",
+    "llvm-objcopy": "llvm-objcopy", "llvm-profdata": "llvm-profdata",
+    "llvm-cov": "llvm-cov", "llvm-symbolizer": "llvm-symbolizer",
+}
 PREFIX = "SwiftToolchain/usr/"
 SERVICE_DIR = "lib/nyxian-language-services"
 
@@ -61,16 +72,76 @@ def copy_binary(source, dest):
     finally:
         tmp.unlink(missing_ok=True)
 
+def cache_entries(path):
+    entries = {}
+    for line in path.read_text().splitlines():
+        match = re.match(r"^([^#/:][^:]*):[^=]+=(.*)$", line)
+        if match:
+            entries[match[1]] = match[2]
+    return entries
+
+def utility_plan(build, missing):
+    require(missing and set(missing) <= UTILITY_TARGETS.keys(),
+            "Only missing LLVM utility targets may be repaired")
+    llvm = build / "llvm-iphoneos-arm64"
+    cache = cache_entries(llvm / "CMakeCache.txt")
+    source = build.parents[1] / "llvm-project/llvm"
+    require(source.is_dir() and Path(cache["CMAKE_HOME_DIRECTORY"]).resolve() == source.resolve(),
+            "Unexpected LLVM source tree in existing cache")
+    require(cache["CMAKE_GENERATOR"] == "Ninja", "Expected existing Ninja LLVM build")
+    require(re.fullmatch(r"arm64-apple-ios17(?:\\.0+)?", cache["LLVM_HOST_TRIPLE"]),
+            "Unexpected LLVM host triple")
+    require(cache["CMAKE_OSX_ARCHITECTURES"] == "arm64", "Expected arm64 LLVM build")
+    require("iPhoneOS" in cache["CMAKE_OSX_SYSROOT"] and "iPhoneSimulator" not in cache["CMAKE_OSX_SYSROOT"],
+            "Expected iPhoneOS SDK, not macOS or simulator")
+    require((llvm / "build.ninja").is_file(), "Missing existing Ninja graph")
+    targets = sorted({UTILITY_TARGETS[name] for name in missing})
+    overrides = []
+    for target in targets:
+        key = "LLVM_TOOL_" + target.upper().replace("-", "_") + "_BUILD"
+        if cache.get(key, "").upper() not in ("ON", "TRUE", "YES", "1"):
+            overrides.append("-D" + key + ":BOOL=ON")
+    return llvm, source, targets, overrides
+
+def repair_llvm_utilities(build, missing):
+    llvm, source, targets, overrides = utility_plan(build, missing)
+    print("Native LLVM utility recovery: " + ", ".join(targets), flush=True)
+    # Do not enable all tools or change the compiler, SDK, deployment, backend,
+    # optimization flags, build directory or source pins. Reuse the Ninja graph.
+    before = cache_entries(llvm / "CMakeCache.txt")
+    if overrides:
+        print("Enable only requested tool directories: " + " ".join(overrides), flush=True)
+        subprocess.run(["cmake", "-S", str(source), "-B", str(llvm), *overrides], check=True)
+    after = cache_entries(llvm / "CMakeCache.txt")
+    for key in ("LLVM_BUILD_TOOLS", "LLVM_TARGETS_TO_BUILD", "LLVM_ENABLE_LTO",
+                "LLVM_HOST_TRIPLE", "CMAKE_OSX_ARCHITECTURES", "CMAKE_OSX_SYSROOT",
+                "CMAKE_OSX_DEPLOYMENT_TARGET", "CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER",
+                "CMAKE_C_COMPILER_TARGET", "CMAKE_CXX_COMPILER_TARGET", "CMAKE_BUILD_TYPE",
+                "CMAKE_C_FLAGS", "CMAKE_CXX_FLAGS", "CMAKE_TOOLCHAIN_FILE"):
+        require(before.get(key) == after.get(key), "Unexpected LLVM cache change: " + key)
+    subprocess.run(["ninja", "-C", str(llvm), "-n", *targets], check=True)
+    subprocess.run(["cmake", "--build", str(llvm), "--parallel", "2", "--target", *targets], check=True)
+    print("Requested native LLVM utility build finished; checking actual Mach-O files.", flush=True)
+
+def find_tool(dirs, aliases):
+    return next((p for alias in aliases for directory in dirs
+                 if native(p := directory / alias) and os.access(p, os.X_OK)), None)
+
 def stage_tools(root, build, profile):
     dirs = [root / "bin", build / "swift-iphoneos-arm64/bin", build / "llvm-iphoneos-arm64/bin"]
     tools = dict(TOOLS)
     if profile in ("clangd", "both"):
         tools["clangd"] = ("clangd",)
+    initial_missing = [name for name, aliases in tools.items() if find_tool(dirs, aliases) is None]
+    # Fail closed for a missing compiler/linker or language service. Recover
+    # only the known utility gap, then run the same strict inventory again.
+    if initial_missing and set(initial_missing) <= UTILITY_TARGETS.keys():
+        repair_llvm_utilities(build, initial_missing)
     selected = {}
     missing = []
     for name, aliases in tools.items():
         candidates = [directory / alias for alias in aliases for directory in dirs]
-        source = next((p for p in candidates if native(p) and os.access(p, os.X_OK)), None)
+        source = find_tool(dirs, aliases)
         if source is None:
             missing.append(name)
             print(f"Native tool inventory: {name}: missing; searched " +
@@ -169,6 +240,42 @@ def selftest():
         except (ValueError, KeyError):
             return
         raise AssertionError("Expected completeness check to fail")
+    # Exercise the actual recovery plan against a synthetic existing iOS cache.
+    # No compilation or external tool invocation is needed for these fixtures.
+    with tempfile.TemporaryDirectory() as td:
+        workspace = Path(td)
+        build = workspace / "build/LLVMClangSwift_iphoneos"
+        llvm = build / "llvm-iphoneos-arm64"
+        source = workspace / "llvm-project/llvm"
+        source.mkdir(parents=True)
+        llvm.mkdir(parents=True)
+        (llvm / "build.ninja").touch()
+        cache = llvm / "CMakeCache.txt"
+        content = ("CMAKE_HOME_DIRECTORY:INTERNAL=" + str(source) + "\n"
+                   "CMAKE_GENERATOR:INTERNAL=Ninja\n"
+                   "LLVM_HOST_TRIPLE:STRING=arm64-apple-ios17.0\n"
+                   "CMAKE_OSX_ARCHITECTURES:STRING=arm64\n"
+                   "CMAKE_OSX_SYSROOT:PATH=/SDKs/iPhoneOS27.1.sdk\n"
+                   "LLVM_BUILD_TOOLS:BOOL=NO\n"
+                   "LLVM_TOOL_LLVM_AR_BUILD:BOOL=NO\n"
+                   "LLVM_TOOL_LLVM_NM_BUILD:BOOL=ON\n")
+        cache.write_text(content)
+        _, _, targets, overrides = utility_plan(build, ["llvm-ar", "llvm-ranlib", "llvm-nm"])
+        assert targets == ["llvm-ar", "llvm-nm"]
+        assert overrides == ["-DLLVM_TOOL_LLVM_AR_BUILD:BOOL=ON"]
+        reject(lambda: utility_plan(build, ["clang"]))
+        cache.write_text(content.replace("arm64-apple-ios17.0", "arm64-apple-macosx17.0"))
+        reject(lambda: utility_plan(build, ["llvm-ar"]))
+        cache.write_text(content)
+        from unittest.mock import patch
+        with patch.object(subprocess, "run") as run:
+            repair_llvm_utilities(build, ["llvm-ar", "llvm-ranlib", "llvm-nm"])
+            assert run.call_count == 3
+            assert run.call_args_list[0].args[0][-1] == overrides[0]
+            assert run.call_args_list[1].args[0][-2:] == targets
+            assert run.call_args_list[2].args[0][-2:] == targets
+        # Check that all reported missing utility names map to real build targets.
+        assert set(UTILITY_TARGETS) <= set(TOOLS)
     with tempfile.TemporaryDirectory() as td:
         root = Path(td) / "installed"
         build = Path(td) / "build"
@@ -242,7 +349,7 @@ def main():
             report = json.loads(a.report.read_text())
             report["package_completeness"] = verify(a.root.resolve(), a.archive, a.profile)
             a.report.write_text(json.dumps(report, indent=2) + "\n")
-    except (OSError, ValueError, KeyError, struct.error, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, KeyError, struct.error, zipfile.BadZipFile, subprocess.CalledProcessError) as e:
         p.exit(1, f"Toolchain completeness failed: {e}\n")
 
 if __name__ == "__main__":
