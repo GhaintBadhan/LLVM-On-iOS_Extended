@@ -12,7 +12,8 @@ import shutil
 import subprocess
 import tarfile
 
-PRODUCTS = ("PackageDescription", "SwiftPMDataModel", "SwiftPM")
+PRODUCTS = ("SwiftPMDataModel", "SwiftPM")
+PREVIOUS_PACKAGE_DESCRIPTION = {"run": 47692741193, "archive_sha256": "dd1f04dbfaad9e28a73ddc2f8b1926516960b962297a6cb85a5cdedb0006cf33"}
 TAG = "swift-6.4.2-RELEASE"
 TRIPLE = "arm64-apple-ios17.0"
 SWIFT = "83eb12448e4323abbf81b0153dced2faff02d22f"
@@ -35,6 +36,10 @@ def run(args, env=None, log=None):
     if log is not None:
         with (audit/log).open("w") as f:
             p = subprocess.run(args, env=env, stdout=f, stderr=subprocess.STDOUT)
+            if p.returncode != 0:
+            lines=(audit/log).read_text(errors="replace").splitlines()
+            for line in lines[-45:]:
+                if len(line)<=1600: print(line,flush=True)
         require(p.returncode == 0, f"Command failed ({p.returncode}); see {log}")
         return ""
     p = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -116,7 +121,8 @@ def package_product(product,bin_dir):
     manifest={"product":product,"files":records,"compiler":report["target_compiler"],
               "swift_revision":SWIFT,"swiftpm_revision":SWIFTPM,"target":TRIPLE,
               "native_execution":"not tested","dependency_closure":"not certified",
-              "module_import_compatibility":"not certified"}
+              "module_import_compatibility":"not certified",
+              "external_swift_compatibility_inputs":report["external_swift_compatibility_inputs"]}
     (dest/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
     archive=tmp/("V4-SwiftPM-"+product+".tar.gz")
     partial=archive.with_suffix(".partial")
@@ -136,6 +142,63 @@ def package_product(product,bin_dir):
     return {"status":"native library cross-built and static checks passed","archive":archive.name,
             "archive_sha256":digest(archive),"bytes":archive.stat().st_size,
             "binary_sha256":digest(lib),"module_inventory":"present; import verification pending"}
+
+def compatibility_libraries(external, sdk, xswiftc, host, chosen, source):
+    # The checkpoint deliberately omits the target Swift standard library.
+    # Reuse Xcode's iOS compatibility archives as external link inputs,
+    # never replace the checkpoint compiler or distribute the archives separately.
+    names=("libswiftCompatibility56.a","libswiftCompatibilityPacks.a")
+    roots=[external/"iphoneos", xswiftc.parent.parent/"lib/swift/iphoneos",
+           Path(sdk)/"usr/lib/swift", external]
+    dest=tmp/"swiftpm-compatibility-inputs"
+    dest.mkdir()
+    records={}
+    for name in names:
+        candidates=[]
+        for directory in roots:
+            for p in (directory/name,directory/"arm64"/name):
+                if p.is_file() and p.resolve() not in candidates: candidates.append(p.resolve())
+        require(candidates,"External iOS compatibility archive not found: "+name)
+        selected=None
+        for p in candidates:
+            try:
+                run(["xcrun","lipo","-verify_arch","arm64",p])
+                meta=run(["xcrun","otool","-arch","arm64","-l",p])
+                platforms=re.findall(r"(?m)^\s*platform\s+(\S+)\s*$",meta)
+                legacy=re.findall(r"(?m)^\s*cmd\s+(LC_VERSION_MIN_\S+)\s*$",meta)
+                require(platforms or legacy,"No archive platform metadata")
+                require(all(x.upper() in {"IOS","2","IPHONEOS"} for x in platforms),"Non-iOS archive platform")
+                require(all(x=="LC_VERSION_MIN_IPHONEOS" for x in legacy),"Non-iOS archive legacy platform")
+                if name=="libswiftCompatibility56.a":
+                    symbols=run(["xcrun","nm","-arch","arm64","-gUj",p]).splitlines()
+                    require("__swift_FORCE_LOAD_$_swiftCompatibility56" in symbols,"Missing required compatibility symbol")
+                selected=p
+                break
+            except (ValueError,OSError) as e:
+                print("Rejected compatibility archive:",p,e,flush=True)
+        require(selected is not None,"No suitable iOS ARM64 compatibility archive: "+name)
+        shutil.copy2(selected,dest/name)
+        require(digest(selected)==digest(dest/name),"Compatibility archive staging mismatch")
+        records[name]={"source":str(selected),"sha256":digest(selected),"bytes":selected.stat().st_size,
+                       "platform":"iOS ARM64 slice checked"}
+    report["external_swift_compatibility_inputs"]=records
+    save()
+    # Force the very symbol that failed in run 78. Check the same compiler,
+    # target, and search directory used in the subsequent package build.
+    probe=tmp/"swiftpm-compatibility-probe"
+    linkmap=audit/"compatibility-probe.map"
+    symbol="__swift_FORCE_LOAD_$_swiftCompatibility56"
+    run([host,"-target",TRIPLE,"-sdk",sdk,*chosen,"-L",dest,
+         "-lswiftCompatibility56","-lswiftCompatibilityPacks",
+         "-Xlinker","-u","-Xlinker",symbol,
+         "-Xlinker","-map","-Xlinker",linkmap,source,"-o",probe],
+        log="compatibility-link-probe.log")
+    platform(probe,"IOS")
+    require(symbol in run(["xcrun","nm","-gUj",probe]).splitlines(),"Compatibility probe symbol was not defined")
+    require(str(dest/"libswiftCompatibility56.a") in linkmap.read_text(),"Probe did not link staged compatibility archive")
+    report["compatibility_probe"]="required symbol resolved from validated external archive; device execution pending"
+    save()
+    return dest
 
 def main():
     save()
@@ -175,6 +238,9 @@ def main():
             print(label,":",e,flush=True)
     require(chosen is not None,"Exact compiler failed iOS Foundation compile/link probe; inspect both logs")
     save()
+    compatibility=compatibility_libraries(external,sdk,xswiftc,host,chosen,source)
+    report["previous_package_description"]=PREVIOUS_PACKAGE_DESCRIPTION
+    save()
     env=dict(os.environ,SWIFTCI_USE_LOCAL_DEPS="1",SWIFT_EXEC=str(host),SWIFT_EXEC_MANIFEST=str(xswiftc))
     # Keep the Xcode manifest resources on macOS. These are never copied into the candidate.
     pm=xswiftc.parent.parent/"lib/swift/pm"
@@ -189,16 +255,22 @@ def main():
     args=[xswift,"build",*common,"--triple",TRIPLE,"--sdk",sdk,
           "--build-system","native","--jobs","3","-c","release"]
     for flag in chosen: args+=["-Xswiftc",flag]
+    args+=["-Xlinker","-L"+str(compatibility)]
     for product in PRODUCTS:
         try:
             log=product+"-build.log"
-            run([*args,"--product",product,"--verbose"],env,log=log)
+            linkmap=audit/(product+"-link.map")
+            run([*args,"--product",product,"--verbose","-Xlinker","-map","-Xlinker",str(linkmap)],env,log=log)
             commands=(audit/log).read_text(errors="replace")
             require(str(host) in commands or str(host.parent/"swift-frontend") in commands,
                     "Build log does not establish the restored compiler was invoked")
             require(TRIPLE in commands,"Expected target triple absent from build log")
+            require(not re.search(r"Could not find or use auto-linked library [^\n]*swiftCompatibility",commands),"Compatibility autolink warning remains")
+            require(linkmap.is_file() and str(compatibility/"libswiftCompatibility56.a") in linkmap.read_text(),"Product link map does not establish compatibility archive use")
             bin_dir=Path(run([*args,"--show-bin-path"],env)).resolve()
             require(bin_dir.is_relative_to(scratch.resolve()),"Build output escapes isolated scratch")
+            undefined=run(["xcrun","nm","-u",bin_dir/("lib"+product+".dylib")])
+            require("__swift_FORCE_LOAD_$_swiftCompatibility56" not in undefined,"Compatibility symbol remains unresolved")
             report["products"][product]=package_product(product,bin_dir)
         except (ValueError,OSError,subprocess.CalledProcessError,tarfile.TarError,KeyError) as e:
             report["products"][product]={"status":"failed","reason":str(e)}
