@@ -121,6 +121,39 @@ def link_probes(root, build):
             print("Matching compiler host link probe passed:", name, flush=True)
     return probes
 
+SWIFT_COMPAT = (
+    "libswiftCompatibility50.a", "libswiftCompatibility51.a", "libswiftCompatibility56.a",
+    "libswiftCompatibilityConcurrency.a", "libswiftCompatibilityDynamicReplacements.a",
+    "libswiftCompatibilityPacks.a",
+)
+
+def swift_resources(root, archive):
+    swift = root / "lib/swift"
+    paths = [(swift / "iphoneos" / arch / name, arch)
+             for arch in ("arm64", "arm64e") for name in SWIFT_COMPAT]
+    paths += [(swift / "iphoneos" / name, "arm64") for name in SWIFT_COMPAT]
+    records = {}
+    with zipfile.ZipFile(archive) as z:
+        for path, arch in paths:
+            require(path.is_file() and not path.is_symlink(), "Missing Swift compatibility archive: " + str(path))
+            subprocess.run(["xcrun", "lipo", "-verify_arch", arch, str(path)], check=True)
+            rel = path.relative_to(root).as_posix()
+            pin = digest(path)
+            with z.open(PREFIX + rel) as f:
+                require(hashlib.file_digest(f, "sha256").hexdigest() == pin, "Swift resource ZIP mismatch: " + rel)
+            records[rel] = {"sha256": pin, "required_architecture": arch}
+        for rel in ("shims/module.modulemap", "module.modulemap", "swiftToCxx/_SwiftCxxInteroperability.h",
+                    "swiftToCxx/_SwiftStdlibCxxOverlay.h", "iphoneos/libcxxshim.modulemap",
+                    "iphoneos/layouts-arm64.yaml", "iphoneos/layouts-arm64e.yaml"):
+            path = swift / rel
+            require(path.is_file() and path.stat().st_size > 0, "Missing Swift resource: " + rel)
+            relative = path.relative_to(root).as_posix()
+            pin = digest(path)
+            with z.open(PREFIX + relative) as f:
+                require(hashlib.file_digest(f, "sha256").hexdigest() == pin, "Swift resource ZIP mismatch: " + rel)
+            records[relative] = {"sha256": pin}
+    return records
+
 def verify(root, archive):
     resource = resource_dir(root)
     files = inventory(resource / "lib/darwin")
@@ -141,7 +174,8 @@ def verify(root, archive):
             records[name] = info
     swift = root / "lib/swift"
     return {"status": "required device runtime files packaged and platform metadata checked",
-            "files": records, "swift_resource_subdirectories": sorted(p.name for p in swift.iterdir() if p.is_dir()),
+            "files": records, "swift_compatibility_and_interop_resources": swift_resources(root, archive),
+            "swift_resource_subdirectories": sorted(p.name for p in swift.iterdir() if p.is_dir()),
             "swift_target_interfaces": {p.name: sum(1 for _ in p.rglob("*.swiftinterface")) for p in swift.iterdir() if p.is_dir()},
             "swift_stdlib_rebuild": "not requested; system Swift runtime and external SDK compatibility remain separate",
             "target_runtime_link_and_execution": "requires dedicated compiler/link/device tests",
