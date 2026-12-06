@@ -53,10 +53,15 @@ def download(endpoint,p,size,pin):
     for i in range(5):
         part=p.with_suffix(p.suffix+".partial")
         with part.open("wb") as f:
-            status=subprocess.run(["gh","api","-H","Accept: application/octet-stream",endpoint],stdout=f).returncode
+            # Release asset and Actions artifact download endpoints negotiate differently.
+            # gh follows the artifact redirect; keep the exact original ZIP bytes.
+            accept="application/vnd.github+json" if "/actions/artifacts/" in endpoint else "application/octet-stream"
+            status=subprocess.run(["gh","api","-H","Accept: "+accept,endpoint],stdout=f).returncode
         if status==0 and part.stat().st_size==size and digest(part)==pin:
             part.rename(p)
+            print("Verified download:",p.name,size,pin,flush=True)
             return
+        print("Download attempt",i+1,"failed:",p.name,"exit",status,"bytes",part.stat().st_size,"expected",size,flush=True)
         part.unlink(missing_ok=True)
         time.sleep(3*(i+1))
     raise ValueError("Download did not match size and SHA-256: "+p.name)
