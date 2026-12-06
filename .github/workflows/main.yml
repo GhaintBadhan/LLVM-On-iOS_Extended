@@ -1,18 +1,18 @@
-name: V4 - Incremental SourceKit and clangd
+name: V4 - clangd missing host generator recovery
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: modular-v4-language-services
+  group: modular-v4-clangd-recovery
   cancel-in-progress: false
 jobs:
   language-service:
-    if: github.ref == 'refs/heads/modular-v4-language-services'
+    if: github.ref == 'refs/heads/modular-v4-clangd-recovery'
     strategy:
       fail-fast: false
       matrix:
-        service: [sourcekit, clangd]
+        service: [clangd]
     runs-on: xcode-27
     timeout-minutes: 150
     permissions:
@@ -42,11 +42,85 @@ jobs:
           GITHUB_SHA="$producer" bash Scripts/checkpoint-release.sh restore
           test "$(git -C .compiler-workspace/llvm-project rev-parse HEAD)" = fb5f84d903a3b4e7aea15cd5666598a46f56c833
           test "$(git -C .compiler-workspace/swift rev-parse HEAD)" = 83eb12448e4323abbf81b0153dced2faff02d22f
+      - name: Build only missing macOS clang-tidy table generator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/service-audit"
+          python3 - <<'PY'
+          import json,os,re,shlex,subprocess
+          from pathlib import Path
+          root=Path(".compiler-workspace").resolve()
+          d=root/"build/LLVMClangSwift_iphoneos/llvm-macosx-arm64"
+          out=Path(os.environ["RUNNER_TEMP"])/"service-audit"
+          target="clang-tidy-confusable-chars-gen"
+          tool=d/"bin"/target
+          def cache():
+              return {m[1]:m[2] for line in (d/"CMakeCache.txt").read_text().splitlines()
+                      if (m:=re.match(r"^([^#/:][^:]*):[^=]+=(.*)$",line))}
+          def run(args,log):
+              with (out/log).open("w") as f:
+                  subprocess.run(args,stdout=f,stderr=subprocess.STDOUT,check=True)
+          def inventory():
+              result={}
+              for p in d.rglob("*"):
+                  if p.is_file() and not p.is_symlink() and (p.suffix in (".o",".a",".dylib") or p.parent==d/"bin"):
+                      t=p.stat()
+                      result[str(p.relative_to(d))]=[t.st_size,t.st_mtime_ns]
+              return result
+          original=inventory()
+          assert original,"Missing host compiler objects"
+          if not tool.is_file():
+              before=cache()
+              assert before["CMAKE_GENERATOR"]=="Ninja"
+              assert "MacOSX" in before["CMAKE_OSX_SYSROOT"],before.get("CMAKE_OSX_SYSROOT")
+              source=Path(before["CMAKE_HOME_DIRECTORY"]).resolve()
+              assert source.is_relative_to(root)
+              projects=[p for p in before.get("LLVM_ENABLE_PROJECTS","").split(";") if p]
+              assert "clang" in projects,projects
+              if "clang-tools-extra" not in projects: projects.append("clang-tools-extra")
+              run(["cmake","-S",str(source),"-B",str(d),
+                   "-DLLVM_ENABLE_PROJECTS="+";".join(projects),
+                   "-DLLVM_TOOL_CLANG_TOOLS_EXTRA_BUILD:BOOL=ON",
+                   "-DCLANG_ENABLE_CLANGD:BOOL=OFF"],"host-configure.log")
+              after=cache()
+              protected=("CMAKE_HOME_DIRECTORY","CMAKE_GENERATOR","CMAKE_C_COMPILER","CMAKE_CXX_COMPILER",
+                         "CMAKE_C_COMPILER_TARGET","CMAKE_CXX_COMPILER_TARGET","CMAKE_OSX_ARCHITECTURES",
+                         "CMAKE_OSX_SYSROOT","CMAKE_OSX_DEPLOYMENT_TARGET","CMAKE_BUILD_TYPE",
+                         "CMAKE_C_FLAGS","CMAKE_CXX_FLAGS","LLVM_TARGETS_TO_BUILD","LLVM_HOST_TRIPLE","LLVM_ENABLE_LTO")
+              changed={k:[before.get(k),after.get(k)] for k in protected if before.get(k)!=after.get(k)}
+              assert not changed,changed
+              run(["ninja","-C",str(d),"-n","-v",target],"host-dry-run.log")
+              steps=[l for l in (out/"host-dry-run.log").read_text().splitlines() if re.match(r"^\[\d+/\d+\]",l)]
+              old=[]
+              for line in steps:
+                  args=shlex.split(re.sub(r"^\[\d+/\d+\]\s*","",line))
+                  for i,token in enumerate(args[:-1]):
+                      if token=="-o":
+                          p=(d/args[i+1]).resolve()
+                          if p.is_relative_to(d) and str(p.relative_to(d)) in original: old.append(str(p))
+              assert 0<len(steps)<=20 and not old,(len(steps),old)
+              assert all(inventory_after==original[k] for k,inventory_after in inventory().items() if k in original)
+              run(["ninja","-C",str(d),"-j","3","-v",target],"host-build.log")
+          current=inventory()
+          changed=[k for k,v in original.items() if current.get(k)!=v]
+          assert not changed,changed
+          assert tool.is_file() and os.access(tool,os.X_OK)
+          platform=subprocess.check_output(["xcrun","vtool","-show-build",str(tool)],text=True)
+          assert re.search(r"(?m)^\s*platform\s+MACOS\s*$",platform),platform
+          table=root/"llvm-project/clang-tools-extra/clang-tidy/misc/ConfusableTable/confusables.txt"
+          probe=out/"host-generator-probe.inc"
+          subprocess.run([str(tool),str(table),str(probe)],check=True)
+          assert probe.stat().st_size>0 and "ConfusableEntries[]" in probe.read_text()
+          (out/"host-generator-report.json").write_text(json.dumps({"status":"host generator execution passed",
+              "existing_host_outputs_unchanged":len(original),"platform":platform},indent=2)+"\n")
+          print("Required macOS table generator available; existing host compiler outputs unchanged.")
+          PY
       - name: Reconfigure only requested service and gate dry run
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/service-audit"
+          mkdir -p "$RUNNER_TEMP/service-audit"
           python3 - <<'PY'
           import json,os,re,shlex,subprocess
           from pathlib import Path
