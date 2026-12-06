@@ -38,6 +38,7 @@ jobs:
           test "$(git -C .compiler-workspace/llvm-project rev-parse HEAD)" = fb5f84d903a3b4e7aea15cd5666598a46f56c833
           test "$(git -C .compiler-workspace/swift rev-parse HEAD)" = 83eb12448e4323abbf81b0153dced2faff02d22f
       - name: Recover already-built iOS target runtimes
+        id: recover
         shell: bash
         run: |
           set -euo pipefail
@@ -91,12 +92,41 @@ jobs:
           cd "$RUNNER_TEMP"
           shasum -a 256 V4-Recovered-iOS-Runtimes.zip > V4-Recovered-iOS-Runtimes.zip.sha256
           tag="v4-runtime-recovery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "V4 recovered runtime candidates $tag" \
             --notes "Recovered from verified compiler checkpoint; inventory identifies omissions; not device-tested; redistribution review pending." \
             V4-Recovered-iOS-Runtimes.zip V4-Recovered-iOS-Runtimes.zip.sha256 missing-audit/runtime-inventory.json
-          echo "Recovered runtime draft: $tag" >> "$GITHUB_STEP_SUMMARY"
+          # Use the explicit repository for every release operation, because
+          # RUNNER_TEMP is outside the checkout. Allow for API propagation.
+          for attempt in 1 2 3 4 5; do
+            rid="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$tag" '.[] | select(.draft == true and .tag_name == $tag) | .id')"
+            if [[ "$rid" =~ ^[0-9]+$ ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > "$RUNNER_TEMP/runtime-remote.json"
+              if python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          assets=json.loads(Path("runtime-remote.json").read_text())
+          expected=[Path("V4-Recovered-iOS-Runtimes.zip"),Path("V4-Recovered-iOS-Runtimes.zip.sha256"),Path("missing-audit/runtime-inventory.json")]
+          for p in expected:
+              matches=[a for a in assets if a["name"]==p.name and a["state"]=="uploaded"]
+              if len(matches)!=1 or matches[0]["size"]!=p.stat().st_size:
+                  raise SystemExit(1)
+              with p.open("rb") as f:
+                  pin="sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
+              if matches[0].get("digest") != pin:
+                  raise SystemExit(1)
+          PY
+              then
+                echo "Recovered runtime draft: $tag (all asset hashes verified)" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "::error::Draft created but remote asset confirmation incomplete; inspect release $tag."
+          exit 1
       - name: Inspect exact incremental SourceKit and clangd build plans
+        if: ${{ !cancelled() && steps.recover.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
