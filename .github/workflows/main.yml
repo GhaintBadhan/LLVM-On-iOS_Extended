@@ -1,82 +1,57 @@
-name: V4 - Native SwiftPM library candidates
+name: V4 - Pinned modular assembly
 on:
   workflow_dispatch:
+    inputs:
+      save_full_resource_zip:
+        description: 'Also upload the full merged SwiftToolchain ZIP (large; not needed for incremental Nyxian integration)'
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: modular-v4-native-swiftpm
+  group: modular-v4-final-assembly
   cancel-in-progress: false
 jobs:
-  swiftpm:
-    if: github.ref == 'refs/heads/modular-v4-native-swiftpm'
+  assemble:
+    if: github.ref == 'refs/heads/modular-v4-final-assembly'
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 90
     permissions:
       contents: write
-    env:
-      CHECKPOINT_TAG: checkpoint-47614512165-1
-      CHECKPOINT_PIN: 1d665b005384f819e796f1dad2ba0957b55ca45467fa21c3a2a0193fdfdee834
-      SWIFT_BRANCH: swift-6.4.2-RELEASE
-      LLVM_BACKEND_PROFILE: apple-arm64
-      LLVM_OPTIMIZATION_PROFILE: release
-      LLVM_LANGUAGE_SERVICES: 'off'
-      MODERN_RUNTIME_TARGETS: 'false'
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b4d5ed061acdc6018fdbe6ab6024a7f13841af15
           persist-credentials: false
-      - name: Restore exact verified compiler checkpoint
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Validate assembly script and runner
         run: |
           set -euo pipefail
-          producer=b4d5ed061acdc6018fdbe6ab6024a7f13841af15
-          test "$(git rev-parse HEAD)" = "$producer"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/470957712" --jq '.target_commitish')" = "$producer"
-          GITHUB_SHA="$producer" bash Scripts/checkpoint-release.sh restore
-          test "$(git -C .compiler-workspace/llvm-project rev-parse HEAD)" = fb5f84d903a3b4e7aea15cd5666598a46f56c833
-          test "$(git -C .compiler-workspace/swift rev-parse HEAD)" = 83eb12448e4323abbf81b0153dced2faff02d22f
-      - name: Fetch pinned library-build instructions
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/swiftpm-audit"
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/Scripts/incremental-swiftpm.py?ref=$GITHUB_SHA" \
-            > "$RUNNER_TEMP/incremental-swiftpm.py"
-          python3 -m py_compile "$RUNNER_TEMP/incremental-swiftpm.py"
-      - name: Cross-build missing SwiftPM libraries only
-        id: build
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 "$RUNNER_TEMP/incremental-swiftpm.py" 2>&1 | tee "$RUNNER_TEMP/swiftpm-audit/driver.log"
-      - name: Preserve successful partial products and manifest
-        if: always() && !cancelled()
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          python3 -c 'import sys; assert sys.version_info >= (3, 12)'
+          python3 -m py_compile Scripts/assemble-v4-additions.py
+          df -h "$RUNNER_TEMP"
+      - name: Restore exact component archives and assemble without compiling
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          if [[ ! -s swiftpm-audit/report.json ]]; then
-            echo "No build report produced."
-            exit 1
-          fi
-          if ! compgen -G 'V4-SwiftPM-*.tar.gz' >/dev/null; then
-            echo "No validated native library candidates to preserve."
-            exit 0
-          fi
-          files=(V4-SwiftPM-*.tar.gz swiftpm-audit/report.json)
-          shasum -a 256 "${files[@]}" > swiftpm-SHA256SUMS
-          tag="v4-swiftpm-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          # Create the draft first, then upload with retry. Do not publish.
+          python3 Scripts/assemble-v4-additions.py
+      - name: Verify and preserve small assembly parts in durable draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/v4-assembly/release"
+          shasum -a 256 -c SHA256SUMS
+          tag="v4-assembly-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "V4 incremental SwiftPM library candidates $tag" \
-            --notes "Partial or complete native library candidates; consult report. No native manifest executor, process adapter, or device certification."
-          for file in "${files[@]}" swiftpm-SHA256SUMS; do
+            --title "V4 modular assembly $tag" \
+            --notes "Pinned original compiler + verified additive parts; no full rebuild. SwiftPM products isolated. Device execution and private framework integration pending."
+          for file in ./*; do
             uploaded=false
             for attempt in 1 2 3 4 5; do
               if gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$file"; then uploaded=true; break; fi
@@ -85,33 +60,43 @@ jobs:
             [[ "$uploaded" == true ]]
           done
           for attempt in 1 2 3 4 5; do
-            if gh api --paginate "repos/$GITHUB_REPOSITORY/releases" > swiftpm-releases.json; then
-              rid="$(jq -r --arg tag "$tag" '.[] | select(.draft and .tag_name == $tag) | .id' swiftpm-releases.json)"
-              if [[ "$rid" =~ ^[0-9]+$ ]] && gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > swiftpm-remote.json; then
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/v4-assembly/releases.json"; then
+              rid="$(jq -r --arg tag "$tag" '.[] | select(.draft and .tag_name == $tag) | .id' "$RUNNER_TEMP/v4-assembly/releases.json")"
+              if [[ "$rid" =~ ^[0-9]+$ ]] && gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > "$RUNNER_TEMP/v4-assembly/remote.json"; then
                 if python3 - <<'PY'
-          import hashlib,json
+          import hashlib,json,os
           from pathlib import Path
-          files=list(Path(".").glob("V4-SwiftPM-*.tar.gz"))+[Path("swiftpm-audit/report.json"),Path("swiftpm-SHA256SUMS")]
-          assets=json.loads(Path("swiftpm-remote.json").read_text())
-          for p in files:
+          remote=json.loads((Path(os.environ["RUNNER_TEMP"])/"v4-assembly/remote.json").read_text())
+          for p in sorted(Path(".").iterdir()):
               with p.open("rb") as f: pin=hashlib.file_digest(f,"sha256").hexdigest()
-              matches=[a for a in assets if a["name"]==p.name and a["state"]=="uploaded"]
-              if len(matches)!=1 or matches[0]["size"]!=p.stat().st_size or matches[0].get("digest")!="sha256:"+pin:
+              found=[a for a in remote if a["name"]==p.name and a["state"]=="uploaded"]
+              if len(found)!=1 or found[0]["size"]!=p.stat().st_size or found[0].get("digest")!="sha256:"+pin:
                   raise SystemExit(1)
           PY
                 then
-                  echo "Verified SwiftPM draft: $tag" >> "$GITHUB_STEP_SUMMARY"
+                  echo "Verified assembly draft: $tag" >> "$GITHUB_STEP_SUMMARY"
                   exit 0
                 fi
               fi
             fi
             sleep 5
           done
-          echo "::error::Remote confirmation incomplete; inspect draft $tag before any rerun."
+          echo "::error::Remote confirmation incomplete; inspect existing draft $tag before rerun."
           exit 1
-      - uses: actions/upload-artifact@v4
+      - name: Save assembly diagnostics
+        uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v4-swiftpm-build-diagnostics
-          path: ${{ runner.temp }}/swiftpm-audit/
+          name: v4-assembly-audit
+          path: |
+            ${{ runner.temp }}/v4-assembly/audit/
+            ${{ runner.temp }}/v4-assembly/release/assembly-manifest.json
           if-no-files-found: warn
+      - name: Optionally save full merged Swift resource ZIP
+        uses: actions/upload-artifact@v4
+        if: success() && inputs.save_full_resource_zip
+        with:
+          name: v4-full-merged-swift-resources
+          path: ${{ runner.temp }}/v4-assembly/SwiftToolchain-V4.zip
+          compression-level: 0
+          if-no-files-found: error
