@@ -72,6 +72,55 @@ def stage(root, build):
         require(digest(output) == record["sha256"], "Runtime staging digest mismatch")
         print("Staged target runtime:", name, flush=True)
 
+def link_probes(root, build):
+    """Use the matching macOS-host Clang and explicit candidate resource tree.
+    This tests native iOS linking only; the emitted executables are not run.
+    """
+    resource = resource_dir(root)
+    clang = build / "llvm-macosx-arm64/bin/clang"
+    require(clang.is_file(), "Matching host Clang missing")
+    sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+    ld = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--find", "ld"], text=True).strip()
+    probes = {}
+    cases = [
+        ("builtins", ["-O0"], "libclang_rt.ios.a",
+         "extern __int128 __muloti4(__int128,__int128,int*);\nvolatile __int128 a=6,b=7;\nint main(void){int ov=0;return __muloti4(a,b,&ov)!=42||ov;}\n"),
+        ("coverage", ["-O0","-fprofile-instr-generate","-fcoverage-mapping"], "libclang_rt.profile_ios.a",
+         "volatile int a=2;\nint main(void){return a==2?0:1;}\n"),
+        ("address_sanitizer", ["-O0","-fsanitize=address"], "libclang_rt.asan_ios_dynamic.dylib",
+         "volatile int index=1;\nint main(void){volatile int a[3]={1,2,3};return a[index]!=2;}\n"),
+        ("undefined_behavior_sanitizer", ["-O0","-fsanitize=undefined"], "libclang_rt.ubsan_ios_dynamic.dylib",
+         "volatile int a=40,b=2;\nint main(void){return a+b!=42;}\n"),
+    ]
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        for name, flags, library, source in cases:
+            src, out, linkmap = work / (name+".c"), work / name, work / (name+".map")
+            src.write_text(source)
+            cmd = [str(clang), "-target", "arm64-apple-ios17.0", "-isysroot", sdk,
+                   "-resource-dir", str(resource), "-fuse-ld="+ld, "-Wl,-map,"+str(linkmap),
+                   *flags, str(src)]
+            if name == "builtins":
+                cmd.append(str(resource / "lib/darwin" / library))
+            cmd.extend(["-o", str(out)])
+            subprocess.run(cmd, check=True)
+            platform = subprocess.check_output(["xcrun","vtool","-show-build",str(out)], text=True)
+            validate_metadata(platform)
+            dependencies = subprocess.check_output(["xcrun","otool","-L",str(out)], text=True)
+            if library.endswith(".a"):
+                require(str(resource / "lib/darwin" / library) in linkmap.read_text(),
+                        "Candidate archive not used by linker: " + library)
+            else:
+                require(library in dependencies, "Expected runtime dependency missing: " + library)
+                # Confirm Clang selected this package's runtime, rather than Xcode's.
+                trace = subprocess.check_output(cmd + ["-###"], stderr=subprocess.STDOUT, text=True)
+                require(str(resource / "lib/darwin" / library) in trace,
+                        "Compiler did not select candidate runtime: " + library)
+            probes[name] = {"status": "host compile/link passed", "runtime": library,
+                            "flags": flags, "device_execution": "not tested"}
+            print("Matching compiler host link probe passed:", name, flush=True)
+    return probes
+
 def verify(root, archive):
     resource = resource_dir(root)
     files = inventory(resource / "lib/darwin")
@@ -138,6 +187,8 @@ def main():
             stage(a.root.resolve(), a.build_dir.resolve())
         else:
             result = verify(a.root.resolve(), a.archive)
+            if a.build_dir is not None:
+                result["matching_host_link_probes"] = link_probes(a.root.resolve(), a.build_dir.resolve())
             report = json.loads(a.report.read_text())
             report["device_target_runtime_inventory"] = result
             a.report.write_text(json.dumps(report, indent=2) + "\n")
