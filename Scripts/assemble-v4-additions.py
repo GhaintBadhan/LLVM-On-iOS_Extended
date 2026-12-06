@@ -113,35 +113,100 @@ def verify_files(dest,records):
             if "bytes" in r: need(p.stat().st_size==r["bytes"],"File size differs: "+rel)
     return len(records)
 
+def ios_platform_metadata(cmds):
+    # Use the same load-command source as the original runtime recovery audit.
+    # Legacy iOS dylibs may use LC_VERSION_MIN_IPHONEOS instead of LC_BUILD_VERSION.
+    records=[]
+    for block in re.split(r"(?m)^Load command \d+\s*$",cmds):
+        cmd=re.search(r"(?m)^\s*cmd\s+(\S+)\s*$",block)
+        if not cmd: continue
+        name=cmd[1]
+        if name=="LC_BUILD_VERSION":
+            platform=re.search(r"(?m)^\s*platform\s+(\S+)\s*$",block)
+            need(platform and platform[1].upper() in {"2","IOS","IPHONEOS"},"Non-iOS LC_BUILD_VERSION: "+block.strip())
+            floor=re.search(r"(?m)^\s*minos\s+(\d+(?:\.\d+){0,2})\s*$",block)
+        elif name.startswith("LC_VERSION_MIN_"):
+            need(name=="LC_VERSION_MIN_IPHONEOS","Non-iOS legacy platform command: "+name)
+            floor=re.search(r"(?m)^\s*version\s+(\d+(?:\.\d+){0,2})\s*$",block)
+        else:
+            continue
+        need(floor,"Missing minimum OS in "+name)
+        version=(tuple(map(int,floor[1].split(".")))+(0,0))[:3]
+        need(version>(0,0,0),"Invalid minimum iOS version")
+        records.append((name,version))
+    need(records,"No supported iOS platform load command")
+    need(len({v for _,v in records})==1,"Conflicting iOS deployment versions")
+    return {"commands":[n for n,_ in records],"minimum_ios":".".join(map(str,records[0][1]))}
+
+def test_platform_metadata():
+    cases=[
+        ("Load command 3\n cmd LC_BUILD_VERSION\n platform IOS\n minos 17.0\n sdk 27.1\n","17.0.0"),
+        ("Load command 3\n cmd LC_BUILD_VERSION\n platform 2\n minos 17.0\n","17.0.0"),
+        ("Load command 3\n cmd LC_BUILD_VERSION\n platform IPHONEOS\n minos 17.0\n","17.0.0"),
+        ("Load command 5\n cmd LC_VERSION_MIN_IPHONEOS\n version 8.0\n sdk 27.1\n","8.0.0"),
+    ]
+    for data,expected in cases:
+        need(ios_platform_metadata(data)["minimum_ios"]==expected,"Platform parser fixture failed")
+    bad=[
+        "Load command 0\n cmd LC_BUILD_VERSION\n platform IOSSIMULATOR\n minos 17.0\n",
+        "Load command 0\n cmd LC_BUILD_VERSION\n platform 7\n minos 17.0\n",
+        "Load command 0\n cmd LC_BUILD_VERSION\n platform MACOS\n minos 17.0\n",
+        "Load command 0\n cmd LC_VERSION_MIN_MACOSX\n version 14.0\n",
+        "Load command 0\n cmd LC_BUILD_VERSION\n platform IOS\n",
+        "Load command 0\n cmd LC_BUILD_VERSION\n platform IOS\n minos 0.0\n",
+        cases[0][0]+cases[3][0],
+        "",
+    ]
+    for data in bad:
+        try: ios_platform_metadata(data)
+        except ValueError: continue
+        raise ValueError("Platform parser accepted invalid fixture")
+    print("Platform metadata fixtures passed: modern, numeric, legacy and negative cases.",flush=True)
+
 def inspect_binary(p,kind,host_tool=False):
     def run(*a): return subprocess.check_output(a,text=True)
     arch=run("xcrun","lipo","-archs",str(p)).split()
     need("arm64" in arch and set(arch)<={"arm64","arm64e"},"Unexpected architecture: "+str(p))
     if host_tool: need(arch==["arm64"],"Expected thin ARM64")
-    header=run("xcrun","otool","-arch","arm64","-hv",str(p))
-    need(re.search(r"\b"+kind+r"\b",header),"Unexpected Mach-O file type: "+str(p))
-    platform=run("xcrun","vtool","-arch","arm64","-show-build",str(p))
-    need(re.search(r"(?m)^\s*platform\s+IOS\s*$",platform),"Not iOS device binary: "+str(p))
-    floor=re.findall(r"(?m)^\s*minos\s+(\d+(?:\.\d+)*)",platform)
-    need(len(floor)==1,"Missing deployment floor: "+str(p))
-    if host_tool:
-        need((tuple(map(int,floor[0].split(".")))+(0,0))[:3]<=(17,0,0),"Tool deployment floor exceeds 17: "+str(p))
-    loads=run("xcrun","otool","-arch","arm64","-L",str(p)).splitlines()[1:]
-    names=[line.strip().split(" (",1)[0] for line in loads if line.strip()]
-    id_name=None
-    if kind=="DYLIB":
-        ids=run("xcrun","otool","-arch","arm64","-D",str(p)).splitlines()[1:]
-        id_name=next((x.strip() for x in ids if x.strip()),None)
-        need(id_name,"Missing dylib install name: "+str(p))
-        names=[n for n in names if n!=id_name]
-    for n in names+([id_name] if id_name else []):
-        need(n.startswith(("/usr/lib/","/System/Library/","@rpath/","@loader_path/","@executable_path/")),"Unexpected dependency: "+n)
-        need(not any(x in n for x in ("/Users/runner/","/Applications/Xcode",".compiler-workspace")),"Host build path: "+n)
-    cmds=run("xcrun","otool","-arch","arm64","-l",str(p))
-    rpaths=re.findall(r"(?m)^\s*path (.+?) \(offset \d+\)\s*$",cmds)
-    for n in rpaths:
-        need(not any(x in n for x in ("/Users/runner/","/Applications/Xcode",".compiler-workspace")),"Host rpath: "+n)
-    return {"sha256":digest(p),"architectures":arch,"minimum_ios":floor[0],"install_name":id_name,"loads":names,"rpaths":rpaths}
+    slices={}
+    for a in arch:
+        header=run("xcrun","otool","-arch",a,"-hv",str(p))
+        need(re.search(r"\b"+kind+r"\b",header),"Unexpected Mach-O file type: "+str(p))
+        cmds=run("xcrun","otool","-arch",a,"-l",str(p))
+        # Preserve the actual load commands in diagnostics even on failure.
+        log=audit/"load-commands"
+        log.mkdir(exist_ok=True)
+        (log/(p.name+"-"+a+".txt")).write_text(cmds)
+        platform=ios_platform_metadata(cmds)
+        floor=tuple(map(int,platform["minimum_ios"].split(".")))
+        if host_tool:
+            need(floor<=(17,0,0),"Tool deployment floor exceeds 17: "+str(p))
+        loads=run("xcrun","otool","-arch",a,"-L",str(p)).splitlines()[1:]
+        names=[line.strip().split(" (",1)[0] for line in loads if line.strip()]
+        id_name=None
+        if kind=="DYLIB":
+            ids=run("xcrun","otool","-arch",a,"-D",str(p)).splitlines()[1:]
+            id_name=next((x.strip() for x in ids if x.strip()),None)
+            need(id_name,"Missing dylib install name: "+str(p))
+            names=[n for n in names if n!=id_name]
+        for n in names+([id_name] if id_name else []):
+            need(n.startswith(("/usr/lib/","/System/Library/","@rpath/","@loader_path/","@executable_path/")),"Unexpected dependency: "+n)
+            need(not any(x in n for x in ("/Users/runner/","/Applications/Xcode",".compiler-workspace")),"Host build path: "+n)
+        rpaths=re.findall(r"(?m)^\s*path (.+?) \(offset \d+\)\s*$",cmds)
+        for n in rpaths:
+            need(not any(x in n for x in ("/Users/runner/","/Applications/Xcode",".compiler-workspace")),"Host rpath: "+n)
+        slices[a]={**platform,"install_name":id_name,"loads":names,"rpaths":rpaths}
+    print("Validated native binary:",p.name,{a:x["commands"] for a,x in slices.items()},flush=True)
+    return {"sha256":digest(p),"architectures":arch,**slices["arm64"],"slices":slices}
+
+def audit_binary(key,p,kind,host_tool=False):
+    try:
+        return inspect_binary(p,kind,host_tool)
+    except (ValueError,OSError,subprocess.CalledProcessError) as e:
+        report.setdefault("binary_validation_errors",{})[key]=str(e)
+        print("Binary validation failed:",key,str(e),flush=True)
+        save()
+        return None
 
 def module_map(directory):
     result={}
@@ -197,6 +262,7 @@ def main():
     root.mkdir()
     audit.mkdir()
     save()
+    test_platform_metadata()
     downloads=root/"downloads"
     downloads.mkdir()
     for key,rid,aid,name,size,pin in INPUTS:
@@ -249,7 +315,7 @@ def main():
             verify_files(dest,files)
             for n in sorted(files):
                 overlay_copy(dest/n,overlay/"lib/clang/21/lib/darwin"/n)
-                if n.endswith(".dylib"): binaries["runtimes/"+n]=inspect_binary(dest/n,"DYLIB")
+                if n.endswith(".dylib"): binaries["runtimes/"+n]=audit_binary("runtimes/"+n,dest/n,"DYLIB")
             report["inputs"][key]["verified_files"]=len(files)
         elif key in {"sourcekit","clangd"}:
             safe_tar(p,dest)
@@ -257,7 +323,7 @@ def main():
             need(m["checkpoint"]==CHECKPOINT and m["swift_revision"]==SWIFT and m["llvm_revision"]==LLVM and m["service"]==key,"Language-service cohort mismatch")
             report["inputs"][key]["verified_files"]=verify_files(dest,m["files"])
             binary=dest/safe_rel(m["binary"])
-            binaries[key]=inspect_binary(binary,"EXECUTE" if key=="clangd" else "DYLIB",True)
+            binaries[key]=audit_binary(key,binary,"EXECUTE" if key=="clangd" else "DYLIB",True)
             if key=="clangd": overlay_copy(binary,overlay/"bin/clangd")
             else:
                 framework=next((p for p in binary.parents if p.name=="sourcekitdInProc.framework"),None)
@@ -272,11 +338,14 @@ def main():
             m=json.loads((product/"manifest.json").read_text())
             need(m["product"]==key and m["swift_revision"]==SWIFT and m["swiftpm_revision"]==SWIFTPM and m["target"]=="arm64-apple-ios17.0","SwiftPM cohort mismatch")
             report["inputs"][key]["verified_files"]=verify_files(product,m["files"])
-            binaries[key]=inspect_binary(product/("lib"+key+".dylib"),"DYLIB",True)
+            binaries[key]=audit_binary(key,product/("lib"+key+".dylib"),"DYLIB",True)
             modules[key]=module_map(product/"Modules")
             # Keep original bytes and distinct product boundaries. No linking together.
             shutil.copy2(p,packages/name)
         save()
+    report["binary_inventory"]=binaries
+    save()
+    need(not report.get("binary_validation_errors"),"One or more native binary validations failed; see all recorded errors and load commands")
     # Inventory potential load-path matches, not a claim of device dyld resolution.
     baseline_names=set(p.name for p in (baseline/"CoreCompilerSupportLibs").rglob("*.dylib"))
     with zipfile.ZipFile(basezip) as z:
