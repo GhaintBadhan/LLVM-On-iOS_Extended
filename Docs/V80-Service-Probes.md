@@ -1,0 +1,3 @@
+# V8.0 isolated device service probes
+
+Build from the preserved V4 candidate and exact compiler support store using the owning LLVM repository token. Each unsigned IPA has its own bundle ID; sign and install separately. SourceKit resolves public API symbols from the producer header, initializes, requests protocol version and opens/closes a synthetic Swift buffer. SwiftPM and SwiftPMDataModel remain separate processes; PackageDescription and each SwiftPM product only prove dyld loading. clangd only receives producer static checks. No private IDE source, SDK material or changes to accepted R1. Device launch and responses are pending; do not publish draft assets without licensing review. Full manifest evaluation, dependency resolution and IDE LSP transport are later gates.
