@@ -26,13 +26,21 @@ BASE = {"id":15977225899,"run":47623702334,"size":971256667,
         "component_transport_sha256":"47faf331d9873b12b13efd903bc9967fcb071431d41283945fdffb5b1bf0d54f"}
 # Exact producer release asset IDs, byte lengths, and independently recorded pins.
 INPUTS = [
-    ("runtimes",471434607,842080671,"V4-Recovered-iOS-Runtimes.zip",6195891,"8eac68e9b001a403f2523f435640f4949a7fde9e4e6b8c124c5b590a1efdd620"),
-    ("sourcekit",471445064,842129006,"V4-sourcekit-candidate.tar.gz",46351174,"5afd970c92207d37a2c404bf40403bcb0f1e6ff985efeaa33cbfbd26a9a4f3ed"),
-    ("clangd",471474756,842266270,"V4-clangd-candidate.tar.gz",19158716,"b152d58460133002de2da35ee917b50da44e5b4cc32003db5640c28e65c90d06"),
-    ("PackageDescription",471489389,842333548,"V4-SwiftPM-PackageDescription.tar.gz",675954,"dd1f04dbfaad9e28a73ddc2f8b1926516960b962297a6cb85a5cdedb0006cf33"),
-    ("SwiftPMDataModel",471510740,842432034,"V4-SwiftPM-SwiftPMDataModel.tar.gz",15354871,"297e4340a5980e92501bcb7188242dd98b337ff7dccbd0c79eb5d709371514b1"),
-    ("SwiftPM",471510740,842431859,"V4-SwiftPM-SwiftPM.tar.gz",19947702,"74807f7942683f619bfd18f1972b6ac1fcf299c63c24101c23d835e229b4cc0a"),
+    ("runtimes",471530029,843737044,"V4-Recovered-iOS-Runtimes.zip",6195891,"8eac68e9b001a403f2523f435640f4949a7fde9e4e6b8c124c5b590a1efdd620"),
+    ("sourcekit",471530029,843736465,"V4-sourcekit-candidate.tar.gz",46351174,"5afd970c92207d37a2c404bf40403bcb0f1e6ff985efeaa33cbfbd26a9a4f3ed"),
+    ("clangd",471530029,843737417,"V4-clangd-candidate.tar.gz",19158716,"b152d58460133002de2da35ee917b50da44e5b4cc32003db5640c28e65c90d06"),
+    ("PackageDescription",471530029,843736177,"V4-SwiftPM-PackageDescription.tar.gz",675954,"dd1f04dbfaad9e28a73ddc2f8b1926516960b962297a6cb85a5cdedb0006cf33"),
+    ("SwiftPMDataModel",471530029,843735601,"V4-SwiftPM-SwiftPMDataModel.tar.gz",15354871,"297e4340a5980e92501bcb7188242dd98b337ff7dccbd0c79eb5d709371514b1"),
+    ("SwiftPM",471530029,843735336,"V4-SwiftPM-SwiftPM.tar.gz",19947702,"74807f7942683f619bfd18f1972b6ac1fcf299c63c24101c23d835e229b4cc0a"),
 ]
+REMOTE_PREFIX = {
+    843735336: "v4-swiftpm-47695663972-1--",
+    843735601: "v4-swiftpm-47695663972-1--",
+    843736177: "v4-swiftpm-47692741193-1--",
+    843736465: "v4-sourcekit-47687064794-1--",
+    843737044: "v4-runtime-recovery-47685490383-1--",
+    843737417: "v4-clangd-47689205325-1--"
+}
 PREFIX = "SwiftToolchain/usr/"
 root = Path(os.environ["RUNNER_TEMP"])/"v4-assembly"
 audit = root/"audit"
@@ -271,16 +279,21 @@ def main():
         matching=[x for x in release["assets"] if x["id"]==aid]
         need(len(matching)==1,"Release asset missing")
         a=matching[0]
-        need(a["name"]==name and a["state"]=="uploaded" and a["size"]==size and a["digest"]=="sha256:"+pin,"Remote asset metadata mismatch: "+name)
+        need(a["name"]==REMOTE_PREFIX[aid]+name and a["state"]=="uploaded" and a["size"]==size and a["digest"]=="sha256:"+pin,"Remote asset metadata mismatch: "+name)
         p=downloads/name
         download(f"repos/{REPO}/releases/assets/{aid}",p,size,pin)
         report["inputs"][key]={"release":rid,"asset":aid,"file":name,"bytes":size,"sha256":pin}
         save()
-    # The original artifact is immutable and already verified on host by run 71.
-    a=gh_json(f"repos/{REPO}/actions/artifacts/{BASE['id']}")
-    need(not a["expired"] and a["size_in_bytes"]==BASE["size"] and a["digest"]=="sha256:"+BASE["sha256"],"Baseline artifact metadata mismatch")
+    # Use the exact same archived bytes, now in a durable producer draft.
+    release=gh_json(f"repos/{REPO}/releases/470985503")
+    need(release["draft"] and release["tag_name"]=="components-47621051890-1","Unexpected baseline release")
+    matches=[a for a in release["assets"] if a["id"]==843743436]
+    need(len(matches)==1,"Baseline release asset missing")
+    a=matches[0]
+    need(a["name"]=="15977225899.zip" and a["state"]=="uploaded" and a["size"]==BASE["size"] and a["digest"]=="sha256:"+BASE["sha256"],"Baseline release asset metadata mismatch")
     p=downloads/"baseline.zip"
-    download(f"repos/{REPO}/actions/artifacts/{BASE['id']}/zip",p,BASE["size"],BASE["sha256"])
+    download(f"repos/{REPO}/releases/assets/843743436",p,BASE["size"],BASE["sha256"])
+    report["baseline_restore"]={"release":470985503,"asset":843743436}
     with zipfile.ZipFile(p) as z:
         entries=[i for i in z.infolist() if not i.is_dir()]
         need(len(entries)==1 and PurePosixPath(entries[0].filename).name=="reassembled-toolchain.tar.gz","Unexpected baseline artifact layout")

@@ -2,6 +2,10 @@ name: Assemble verified toolchain
 on:
   workflow_dispatch:
     inputs:
+      verify_only:
+        description: 'Verify assembly without creating another release'
+        type: boolean
+        default: true
       save_full_resource_zip:
         description: 'Also upload the full merged SwiftToolchain ZIP (large; not needed for incremental Nyxian integration)'
         type: boolean
@@ -39,7 +43,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 Scripts/assemble-v4-additions.py
+      - name: Verify assembled payload checksums
+        run: |
+          cd "$RUNNER_TEMP/v4-assembly/release"
+          shasum -a 256 -c SHA256SUMS
       - name: Verify and preserve small assembly parts in durable draft
+        if: ${{ !inputs.verify_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

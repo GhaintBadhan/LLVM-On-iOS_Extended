@@ -13,13 +13,20 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir="$(mktemp -d)"
 out=""
 trap 'rm -rf "$dir"; if [[ -n "$out" ]]; then rm -f "$out"; fi' EXIT
-id="$(gh api --paginate "repos/$repo/releases" | jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id')"
+prefix=""
+if [[ "$repo" == GhaintBadhan/LLVM-On-iOS_Extended && "$tag" == toolchain-4388668b7e69-47621051890-1 ]]; then
+  id=470985503
+  prefix="$tag--"
+  gh api "repos/$repo/releases/$id" | jq -e '.draft == true and .tag_name == "components-47621051890-1"' >/dev/null
+else
+  id="$(gh api --paginate "repos/$repo/releases" | jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id')"
+fi
 [[ "$id" =~ ^[0-9]+$ ]]
 gh api --paginate "repos/$repo/releases/$id/assets" |
   jq -r '.[] | select(.state == "uploaded") | [.id,.name] | @tsv' > "$dir/remote.tsv"
 download() {
   local name="$1" asset
-  asset="$(awk -F '\t' -v name="$name" '$2==name {print $1}' "$dir/remote.tsv")"
+  asset="$(awk -F '\t' -v name="$prefix$name" '$2==name {print $1}' "$dir/remote.tsv")"
   [[ "$asset" =~ ^[0-9]+$ ]]
   gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$asset" > "$dir/$name"
 }
