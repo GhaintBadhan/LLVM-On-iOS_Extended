@@ -1,4 +1,4 @@
-name: V4 - Pinned modular assembly
+name: Assemble verified toolchain
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   assemble:
-    if: github.ref == 'refs/heads/modular-v4-final-assembly'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/modular-v4-final-assembly'
     runs-on: xcode-27
     timeout-minutes: 90
     permissions:
