@@ -1,14 +1,42 @@
 name: V8.1 - Build functional service probes
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Free Ubuntu archive audit, or Xcode 27.1 functional build'
+        type: choice
+        options: [archive-audit, functional-build]
+        default: archive-audit
+        required: true
 permissions:
   contents: read
 concurrency:
   group: v81-functional-probes
   cancel-in-progress: false
 jobs:
+  archive-audit:
+    if: github.ref == 'refs/heads/master' && inputs.mode == 'archive-audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify archive provenance and inspect module dependency metadata
+        run: python3 Scripts/audit-v81-swiftpm-archives.py
+      - name: Retain static audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: v81-swiftpm-archive-audit
+          path: ${{ runner.temp }}/v81-audit/V81-SwiftPM-Archive-Audit.json
+          if-no-files-found: error
+          retention-days: 7
   probes:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && inputs.mode == 'functional-build'
     runs-on: xcode-27
     timeout-minutes: 45
     permissions:
@@ -53,3 +81,17 @@ jobs:
             jq -e --arg n "$(basename "$f")" --arg d "sha256:$hash" --argjson s "$size" 'any(.[]; .name==$n and .state=="uploaded" and .digest==$d and .size==$s)' "$RUNNER_TEMP/v81-remote.json" >/dev/null
           done
           printf 'Functional probes and explicit module compatibility results preserved in existing draft. Device tests pending.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Require all four functional candidates before passing build gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/v81-probes/output/v81-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT--V81-Functional-Probe-Report.json"
+          python3 - "$report" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))["results"]
+          expected={"sourcekit","PackageDescription","SwiftPMDataModel","SwiftPM"}
+          failed=sorted(k for k in expected if r.get(k,{}).get("status")!="compiled; device pending")
+          if set(r)!=expected or failed:
+              sys.exit("Functional build gate FAILED: "+", ".join(failed))
+          print("Four functional candidates built. Device verification still required.")
+          PY
