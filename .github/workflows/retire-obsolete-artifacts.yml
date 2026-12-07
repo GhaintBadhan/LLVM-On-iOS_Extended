@@ -1,0 +1,37 @@
+name: Retire obsolete compiler artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      delete_approved:
+        description: 'Delete only the recorded obsolete artifact IDs after full archive restore verification'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: retire-obsolete-compiler-artifacts
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DELETE_APPROVED: ${{ inputs.delete_approved }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify full consolidated compiler archive restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash Scripts/restore-toolchain.sh "$GITHUB_REPOSITORY" toolchain-4388668b7e69-47621051890-1 4388668b7e6914e9638344ee2e980ce9679dfb41 b603f413e366885783828cce7fff9f1f97a18ad8c46bae736818d5276aa1c63e "$RUNNER_TEMP/verified-toolchain.tar.gz"
+          rm "$RUNNER_TEMP/verified-toolchain.tar.gz"
+      - name: Verify retained assets and retire only approved obsolete artifacts
+        run: python3 Scripts/retire-obsolete-artifacts.py
