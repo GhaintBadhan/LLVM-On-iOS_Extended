@@ -35,10 +35,17 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid" | jq -e --arg tag "$tag" '.draft and .tag_name==$tag' >/dev/null
           cd "$RUNNER_TEMP/v81-probes/output"
           prefix="v81-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT--"
-          for f in V81-*; do mv "$f" "$prefix$f"; done
+          for f in V81-*; do
+            test -s "$f" || { echo "::error::Empty output: $f"; exit 1; }
+            mv "$f" "$prefix$f"
+          done
           shasum -a 256 ./* > "$RUNNER_TEMP/v81-checksums"
           mv "$RUNNER_TEMP/v81-checksums" "$prefix""SHA256SUMS"
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ./*
+          # Upload each nonempty asset independently; the attempt prefix is unique.
+          for f in ./*; do
+            test -s "$f"
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$f"
+          done
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets?per_page=100" > "$RUNNER_TEMP/v81-remote.json"
           for f in ./*; do
             hash="$(shasum -a 256 "$f" | cut -d' ' -f1)"

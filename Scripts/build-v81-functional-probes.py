@@ -73,12 +73,17 @@ for key,ipa,isz,ih,archive,asz,ah,module,source in products:
     # Host Swift version may not accept producer modules. Do not substitute a different binary.
     log=out/("V81-"+key+"-compile.log")
     with log.open("w") as f:
+        f.write("V8.1 "+key+" compile and link against pinned producer module\n")
+        f.flush()
         p=subprocess.run([*cmd,source,"-o",str(obj)],stdout=f,stderr=subprocess.STDOUT)
         if p.returncode==0:
             p=subprocess.run(["xcrun","--sdk","iphoneos","clang",*flags,f'-DPROBE_NAME="V81-{key}"',f'-DPROBE_BINARY="{dylib.name}"',"-c","Scripts/v81-swift-api-ui.m","-o",str(ui)],stdout=f,stderr=subprocess.STDOUT)
         if p.returncode==0:
             p=subprocess.run(["xcrun","--sdk","iphoneos","swiftc","-target","arm64-apple-ios17.0","-sdk",sdk,str(obj),str(ui),"-L",str(dylib.parent),"-l"+key,"-framework","UIKit","-framework","Foundation","-Xlinker","-rpath","-Xlinker","@executable_path/Frameworks","-o",str(app/"Probe")],stdout=f,stderr=subprocess.STDOUT)
+    with log.open("a") as f: f.write("\nFinal compiler/linker exit code: "+str(p.returncode)+"\n")
     if p.returncode!=0:
+        print("::warning::"+key+" functional probe blocked; exact compiler output follows.")
+        print(log.read_text(errors="replace")[-12000:])
         results[key]={"status":"blocked: compile/link against exact producer modules failed","log":log.name}
         continue
     need("@rpath/"+dylib.name in run("xcrun","otool","-L",str(app/"Probe")),"probe did not link candidate")
