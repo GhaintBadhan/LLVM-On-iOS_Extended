@@ -1,0 +1,33 @@
+{
+  "version": "8.0 initial native service probes",
+  "run_id": 47764933053,
+  "results": {
+    "sourcekit": {
+      "result": "passed",
+      "scope": [
+        "dyld and API symbols",
+        "initialize",
+        "protocol 1.0",
+        "editor open, syntax map and declaration structure",
+        "editor close"
+      ],
+      "asset_id": 844238117
+    },
+    "PackageDescription": {
+      "result": "passed",
+      "scope": "RTLD_NOW load only",
+      "asset_id": 844238118
+    },
+    "SwiftPMDataModel": {
+      "result": "passed",
+      "scope": "RTLD_NOW load only",
+      "asset_id": 844238154
+    },
+    "SwiftPM": {
+      "result": "passed",
+      "scope": "RTLD_NOW load only",
+      "asset_id": 844238114
+    }
+  },
+  "evidence": "Project owner supplied screenshots for all four apps. SourceKit final smoke status PASS. No semantic, arbitrary manifest, package build, clangd or production integration certification."
+}

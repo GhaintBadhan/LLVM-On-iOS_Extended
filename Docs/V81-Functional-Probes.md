@@ -1,0 +1,3 @@
+# V8.1 functional probes
+
+SourceKit: choose the existing extracted R1 Nyxian/Config/Inputs directory. The app reads SDK and Swift resources only and tests semantic diagnostics, edit, repair, and close on synthetic source. No SDK is bundled. SwiftPM: compile and link fixtures using exact archived product modules and dylibs; independent PackageDescription and PackageModel API tests, not a runtime manifest evaluator. A host module incompatibility is recorded, never masked by replacing the compiler module or claiming a pass. clangd launch and compiler isolation remain separate design tasks. All sourcekit and SwiftPM device tests pending; accepted R1 source untouched.
