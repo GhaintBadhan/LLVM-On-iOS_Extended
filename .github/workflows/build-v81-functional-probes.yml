@@ -18,8 +18,9 @@ jobs:
     if: github.ref == 'refs/heads/master' && inputs.mode == 'archive-audit'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Draft releases require contents: write even for this read-only archive audit.
     permissions:
-      contents: read
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
