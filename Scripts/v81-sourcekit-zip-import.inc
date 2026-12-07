@@ -58,13 +58,12 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
     unzFile z=unzOpen64(zip.fileSystemRepresentation);
     if (!z) return @"ZIP ERROR: cannot open archive (only ordinary ZIP/ZIP64 supported).";
     NSURL *stage=nil;
-    NSString *failure=nil;
     @try {
         unz_global_info64 gi;
         if (unzGetGlobalInfo64(z,&gi)!=UNZ_OK || !gi.number_entry || gi.number_entry>300000) return @"ZIP ERROR: invalid or excessive entry count.";
         NSMutableSet<NSString *> *sdkRoots=[NSMutableSet set], *swiftRoots=[NSMutableSet set];
         int rc=unzGoToFirstFile(z);
-        for (ZPOS64_T i=0;i<gi.number_entry;i++) {
+        for (ZPOS64_T i=0;i<gi.number_entry;i++) { @autoreleasepool {
             unz_file_info64 info;
             NSString *name=rc==UNZ_OK?EntryName(z,&info):nil;
             if (!name) return @"ZIP ERROR: invalid, unsafe or non-UTF-8 entry path.";
@@ -75,7 +74,7 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
                 if (t) [swiftRoots addObject:t];
             }
             rc=unzGoToNextFile(z);
-        }
+        }}
         if (rc!=UNZ_END_OF_LIST_OF_FILE) return @"ZIP ERROR: inconsistent central directory.";
         [sdkRoots intersectSet:swiftRoots];
         if (sdkRoots.count!=1) return sdkRoots.count ? @"INPUT ERROR: multiple SDK/toolchain pairs. Import one Inputs ZIP." : @"INPUT ERROR: no matching iPhoneOS27.2 SDK and Toolchain/swift/iphoneos pair.";
@@ -84,7 +83,7 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
         NSUInteger count=0;
         NSMutableSet<NSString *> *seen=[NSMutableSet set];
         rc=unzGoToFirstFile(z);
-        for (ZPOS64_T i=0;i<gi.number_entry;i++) {
+        for (ZPOS64_T i=0;i<gi.number_entry;i++) { @autoreleasepool {
             unz_file_info64 info;
             NSString *name=rc==UNZ_OK?EntryName(z,&info):nil;
             if (!name) return @"ZIP ERROR: invalid entry.";
@@ -103,7 +102,7 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
                 total+=info.uncompressed_size; count++;
             }
             rc=unzGoToNextFile(z);
-        }
+        }}
         if (rc!=UNZ_END_OF_LIST_OF_FILE || !count || !total) return @"ZIP ERROR: empty or inconsistent resource selection.";
         NSDictionary *space=[fm attributesOfFileSystemForPath:ImportBase().path error:&error];
         NSNumber *freeBytes=space[NSFileSystemFreeSize];
@@ -117,7 +116,7 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
         unsigned long long done=0;
         NSUInteger completed=0;
         unsigned char buf[65536];
-        for (ZPOS64_T i=0;i<gi.number_entry;i++) {
+        for (ZPOS64_T i=0;i<gi.number_entry;i++) { @autoreleasepool {
             unz_file_info64 info;
             NSString *name=rc==UNZ_OK?EntryName(z,&info):nil;
             if (!name) return @"ZIP ERROR: invalid entry during extraction.";
@@ -148,7 +147,7 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
                 if (completed%128==0 || completed==count) progress([NSString stringWithFormat:@"Extracting %lu/%lu entries (%.0f%%)",(unsigned long)completed,(unsigned long)count,100.0*done/total]);
             }
             rc=unzGoToNextFile(z);
-        }
+        }}
         if (rc!=UNZ_END_OF_LIST_OF_FILE || done!=total || completed!=count || !ValidInputs(stage)) return @"INPUT ERROR: incomplete extracted resources.";
         NSURL *old=SavedInputs();
         [NSUserDefaults.standardUserDefaults setObject:identifier forKey:ImportKey];
@@ -238,7 +237,9 @@ static NSString *ImportZIP(NSURL *zip, void (^progress)(NSString *), NSURL **res
                 __block NSURL *inputs=nil;
                 __block NSString *failure=nil;
                 void (^read)(NSURL *)=^(NSURL *u){
-                    failure=ImportZIP(u,^(NSString *p){dispatch_async(dispatch_get_main_queue(),^{self.output.text=p;});},&inputs);
+                    NSURL *imported=nil;
+                    failure=ImportZIP(u,^(NSString *p){dispatch_async(dispatch_get_main_queue(),^{self.output.text=p;});},&imported);
+                    inputs=imported;
                 };
                 if(coordinated) {
                     NSError *e=nil;
