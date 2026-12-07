@@ -1,0 +1,3 @@
+# V8.1 native project fixtures
+
+Linux packages four independent projects using the exact existing producer libraries and V8.0 SourceKit payload. Build each with Nyxian Extended R1 and its installed SDK/resources. No Apple SDK is exported. Native graph uses the existing PROJECT, WORK, SDK and BOOTSTRAP roots, compile/link and copy exports. SwiftPM products are isolated. PackageDescription first, SwiftPMDataModel and SwiftPM next; SourceKit uses the previous semantic fixture and local SDK folder picker. Record actual compilation/link diagnostics or device API results. Static packaging is not device certification. No changes to Nyxian source or stable compiler.
