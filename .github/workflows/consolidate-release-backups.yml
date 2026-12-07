@@ -1,0 +1,27 @@
+name: Consolidate compiler release backups
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: consolidate-release-backups
+  cancel-in-progress: false
+jobs:
+  copy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy and verify pinned release assets without deletion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile Scripts/consolidate-release-backups.py
+          python3 Scripts/consolidate-release-backups.py

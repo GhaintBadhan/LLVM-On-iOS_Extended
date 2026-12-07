@@ -1,0 +1,492 @@
+{
+  "repo": "GhaintBadhan/LLVM-On-iOS_Extended",
+  "targets": [
+    {
+      "id": 470985503,
+      "tag": "components-47621051890-1",
+      "original_assets": [
+        {
+          "id": 839936719,
+          "name": "cmark.part-0000",
+          "size": 162686,
+          "digest": "sha256:95afbdd1f8a65b4e1f6d6dad0242153c0e3fd9b5f1b330da3a008e0fb7c8a983"
+        },
+        {
+          "id": 839936717,
+          "name": "headers.part-0000",
+          "size": 16121268,
+          "digest": "sha256:0fce74f1adc4c1b85634b8416837227c4a17fc99810093e0e957d5e358d05611"
+        },
+        {
+          "id": 839936721,
+          "name": "llvm-clang-lld.part-0000",
+          "size": 79364451,
+          "digest": "sha256:74781ac66fd9212339b2b7afbb58dd0f5ec70ab528789f420f0c3c7015db397b"
+        },
+        {
+          "id": 839936722,
+          "name": "snapshot.json",
+          "size": 1290706,
+          "digest": "sha256:5a36b66dc8c4fd3959d7ff1742f4bf7785dae9b24943b0772ae6f772251391bf"
+        },
+        {
+          "id": 839936736,
+          "name": "swift-compiler.part-0000",
+          "size": 34061657,
+          "digest": "sha256:c5c8a1a6ab26e31d0cd7c53c749600d7dccc3f9956048873e41f125d66f0648c"
+        },
+        {
+          "id": 839936755,
+          "name": "toolchain-resources.part-0000",
+          "size": 790414920,
+          "digest": "sha256:22bedc83c343a661a700da92985b8299a3204d67f20d0e5d9d667c466df55987"
+        },
+        {
+          "id": 839936759,
+          "name": "transport.json",
+          "size": 14129,
+          "digest": "sha256:47faf331d9873b12b13efd903bc9967fcb071431d41283945fdffb5b1bf0d54f"
+        }
+      ],
+      "copies": [
+        {
+          "release": 470984511,
+          "tag": "toolchain-4388668b7e69-47621051890-1",
+          "asset": 839931953,
+          "name": "manifest.json",
+          "destination": "toolchain-4388668b7e69-47621051890-1--manifest.json",
+          "size": 14149,
+          "digest": "sha256:b603f413e366885783828cce7fff9f1f97a18ad8c46bae736818d5276aa1c63e"
+        },
+        {
+          "release": 470984511,
+          "tag": "toolchain-4388668b7e69-47621051890-1",
+          "asset": 839931954,
+          "name": "toolchain.tar.gz.part-aaa",
+          "destination": "toolchain-4388668b7e69-47621051890-1--toolchain.tar.gz.part-aaa",
+          "size": 972152698,
+          "digest": "sha256:d5ec594adbbd0ff32f721a58b550a3b90bba357761e3e794e94848b221cfa0e3"
+        },
+        {
+          "release": 470984511,
+          "tag": "toolchain-4388668b7e69-47621051890-1",
+          "asset": 839931955,
+          "name": "verification-report.json",
+          "destination": "toolchain-4388668b7e69-47621051890-1--verification-report.json",
+          "size": 248410,
+          "digest": "sha256:3a789df7bc3c5239237567845796ec4f7218f9ac598f81229fb3e1ef30a9187f"
+        }
+      ]
+    },
+    {
+      "id": 471530029,
+      "tag": "v4-assembly-47700255990-1",
+      "original_assets": [
+        {
+          "id": 842526589,
+          "name": "assembly-manifest.json",
+          "size": 10612,
+          "digest": "sha256:fa1e6d75e69f45cd1939ed61fe6a30efd6097169647145e370cd0318cb27aa2b"
+        },
+        {
+          "id": 842526680,
+          "name": "assembly-report.json",
+          "size": 39367,
+          "digest": "sha256:1ac0c6394eef1aa77622feef1e54e75d1b0ab0574e421e7fdca50690382b52a9"
+        },
+        {
+          "id": 842526773,
+          "name": "SHA256SUMS",
+          "size": 1058,
+          "digest": "sha256:03c965da44a981fdc94e23ad77549e01532ee62c51ce294f76848396c82c0312"
+        },
+        {
+          "id": 842526914,
+          "name": "V4-Toolchain-Additions.part-000",
+          "size": 12582912,
+          "digest": "sha256:3e41755f6393c5f29310c1995a6ad7e1f755e87b823e8ceb860f6f28f65579ec"
+        },
+        {
+          "id": 842527098,
+          "name": "V4-Toolchain-Additions.part-001",
+          "size": 12582912,
+          "digest": "sha256:a3fe13cf9cba7286bf978e166280ad653baeb2ae5f7badd0e969e4fb7726f270"
+        },
+        {
+          "id": 842527318,
+          "name": "V4-Toolchain-Additions.part-002",
+          "size": 12582912,
+          "digest": "sha256:f2932236341a762861e5ff53bfde4168fa3f62fe3d6a5477ae3b73939679c7a5"
+        },
+        {
+          "id": 842527454,
+          "name": "V4-Toolchain-Additions.part-003",
+          "size": 12582912,
+          "digest": "sha256:f27895871cb5a4b3bec6b825f567ba10fa82d78dbb446fb60635cbf121519734"
+        },
+        {
+          "id": 842527674,
+          "name": "V4-Toolchain-Additions.part-004",
+          "size": 12582912,
+          "digest": "sha256:6c3eadae0b57cc087e2ed9931725746d370c9066befbac0e208fb4a43d264c09"
+        },
+        {
+          "id": 842527836,
+          "name": "V4-Toolchain-Additions.part-005",
+          "size": 12582912,
+          "digest": "sha256:f0fcf7e8f87b89d6d064462f5ea681858efc29620c3071ab33ba52e247f36cbd"
+        },
+        {
+          "id": 842527971,
+          "name": "V4-Toolchain-Additions.part-006",
+          "size": 12582912,
+          "digest": "sha256:0220b053e778b3e12788bb022fbdb54573512414ec972cdd264be31d0f5ce209"
+        },
+        {
+          "id": 842528085,
+          "name": "V4-Toolchain-Additions.part-007",
+          "size": 12582912,
+          "digest": "sha256:e256b3fefceab22e75140180d723a36e2cde46178e77faedc70dfde09cd13fea"
+        },
+        {
+          "id": 842528177,
+          "name": "V4-Toolchain-Additions.part-008",
+          "size": 6776387,
+          "digest": "sha256:fdd6aa047420a715486c627679aca02ceba66d963ccec82efe1546f23b569a2e"
+        }
+      ],
+      "copies": [
+        {
+          "release": 471510740,
+          "tag": "v4-swiftpm-47695663972-1",
+          "asset": 842432154,
+          "name": "report.json",
+          "destination": "v4-swiftpm-47695663972-1--report.json",
+          "size": 13401,
+          "digest": "sha256:8ee3deba2fcc22b59309550d4b1c054766bf313ec0e9642707a6c73be8ab1e32"
+        },
+        {
+          "release": 471510740,
+          "tag": "v4-swiftpm-47695663972-1",
+          "asset": 842432241,
+          "name": "swiftpm-SHA256SUMS",
+          "destination": "v4-swiftpm-47695663972-1--swiftpm-SHA256SUMS",
+          "size": 285,
+          "digest": "sha256:a6a4888243f3d096fc2c209601c345117c221797f7c65da1e10fe33429b771af"
+        },
+        {
+          "release": 471510740,
+          "tag": "v4-swiftpm-47695663972-1",
+          "asset": 842431859,
+          "name": "V4-SwiftPM-SwiftPM.tar.gz",
+          "destination": "v4-swiftpm-47695663972-1--V4-SwiftPM-SwiftPM.tar.gz",
+          "size": 19947702,
+          "digest": "sha256:74807f7942683f619bfd18f1972b6ac1fcf299c63c24101c23d835e229b4cc0a"
+        },
+        {
+          "release": 471510740,
+          "tag": "v4-swiftpm-47695663972-1",
+          "asset": 842432034,
+          "name": "V4-SwiftPM-SwiftPMDataModel.tar.gz",
+          "destination": "v4-swiftpm-47695663972-1--V4-SwiftPM-SwiftPMDataModel.tar.gz",
+          "size": 15354871,
+          "digest": "sha256:297e4340a5980e92501bcb7188242dd98b337ff7dccbd0c79eb5d709371514b1"
+        },
+        {
+          "release": 471489389,
+          "tag": "v4-swiftpm-47692741193-1",
+          "asset": 842333638,
+          "name": "report.json",
+          "destination": "v4-swiftpm-47692741193-1--report.json",
+          "size": 12326,
+          "digest": "sha256:b2d4cd69a19fcbee2e27fcb9282c6079dad3eed5749e6c19494e378bfe10efc3"
+        },
+        {
+          "release": 471489389,
+          "tag": "v4-swiftpm-47692741193-1",
+          "asset": 842333692,
+          "name": "swiftpm-SHA256SUMS",
+          "destination": "v4-swiftpm-47692741193-1--swiftpm-SHA256SUMS",
+          "size": 195,
+          "digest": "sha256:785e31cee6b963dc9562ab1d1949c77ed5ed382677186755961ed7c3036a63b3"
+        },
+        {
+          "release": 471489389,
+          "tag": "v4-swiftpm-47692741193-1",
+          "asset": 842333548,
+          "name": "V4-SwiftPM-PackageDescription.tar.gz",
+          "destination": "v4-swiftpm-47692741193-1--V4-SwiftPM-PackageDescription.tar.gz",
+          "size": 675954,
+          "digest": "sha256:dd1f04dbfaad9e28a73ddc2f8b1926516960b962297a6cb85a5cdedb0006cf33"
+        },
+        {
+          "release": 471445064,
+          "tag": "v4-sourcekit-47687064794-1",
+          "asset": 842129007,
+          "name": "candidate-manifest.json",
+          "destination": "v4-sourcekit-47687064794-1--candidate-manifest.json",
+          "size": 4903,
+          "digest": "sha256:613daf955e4851527208b74e27ea4334d7a2f2f887746652dbee7bc959f48869"
+        },
+        {
+          "release": 471445064,
+          "tag": "v4-sourcekit-47687064794-1",
+          "asset": 842129006,
+          "name": "V4-sourcekit-candidate.tar.gz",
+          "destination": "v4-sourcekit-47687064794-1--V4-sourcekit-candidate.tar.gz",
+          "size": 46351174,
+          "digest": "sha256:5afd970c92207d37a2c404bf40403bcb0f1e6ff985efeaa33cbfbd26a9a4f3ed"
+        },
+        {
+          "release": 471445064,
+          "tag": "v4-sourcekit-47687064794-1",
+          "asset": 842129040,
+          "name": "V4-sourcekit-candidate.tar.gz.sha256",
+          "destination": "v4-sourcekit-47687064794-1--V4-sourcekit-candidate.tar.gz.sha256",
+          "size": 96,
+          "digest": "sha256:679b653f7996f70dc4777f7916b243e6cc2be8e005ab6a5d45f36a7f908151b5"
+        },
+        {
+          "release": 471434607,
+          "tag": "v4-runtime-recovery-47685490383-1",
+          "asset": 842080672,
+          "name": "runtime-inventory.json",
+          "destination": "v4-runtime-recovery-47685490383-1--runtime-inventory.json",
+          "size": 3737,
+          "digest": "sha256:8265c6ac028081e70dc218583268391f7cc4b926fbf42d0af43b7ad4d8969ee2"
+        },
+        {
+          "release": 471434607,
+          "tag": "v4-runtime-recovery-47685490383-1",
+          "asset": 842080671,
+          "name": "V4-Recovered-iOS-Runtimes.zip",
+          "destination": "v4-runtime-recovery-47685490383-1--V4-Recovered-iOS-Runtimes.zip",
+          "size": 6195891,
+          "digest": "sha256:8eac68e9b001a403f2523f435640f4949a7fde9e4e6b8c124c5b590a1efdd620"
+        },
+        {
+          "release": 471434607,
+          "tag": "v4-runtime-recovery-47685490383-1",
+          "asset": 842080670,
+          "name": "V4-Recovered-iOS-Runtimes.zip.sha256",
+          "destination": "v4-runtime-recovery-47685490383-1--V4-Recovered-iOS-Runtimes.zip.sha256",
+          "size": 96,
+          "digest": "sha256:b7370a751a63d6abd1029384912eb50bcc593d42caa1b6b783ca1eb8bf5c87e6"
+        },
+        {
+          "release": 471474756,
+          "tag": "v4-clangd-47689205325-1",
+          "asset": 842266278,
+          "name": "candidate-manifest.json",
+          "destination": "v4-clangd-47689205325-1--candidate-manifest.json",
+          "size": 1024,
+          "digest": "sha256:c33d6fb4203c42b77fb1e2ae7a3a7198228bcc2780b491812e2ac51eb521f096"
+        },
+        {
+          "release": 471474756,
+          "tag": "v4-clangd-47689205325-1",
+          "asset": 842266270,
+          "name": "V4-clangd-candidate.tar.gz",
+          "destination": "v4-clangd-47689205325-1--V4-clangd-candidate.tar.gz",
+          "size": 19158716,
+          "digest": "sha256:b152d58460133002de2da35ee917b50da44e5b4cc32003db5640c28e65c90d06"
+        },
+        {
+          "release": 471474756,
+          "tag": "v4-clangd-47689205325-1",
+          "asset": 842266277,
+          "name": "V4-clangd-candidate.tar.gz.sha256",
+          "destination": "v4-clangd-47689205325-1--V4-clangd-candidate.tar.gz.sha256",
+          "size": 93,
+          "digest": "sha256:6201f938c719fbf400c2bc99f94942cf58ee3f024b81c87af28d4af9e9d24ce1"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049811,
+          "name": "architectures.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--architectures.txt",
+          "size": 110,
+          "digest": "sha256:567fceee3eaf0afdc6a4e12a1bc66d83eb9abc7f4cc3d907d3cc772ca558a7ec"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049804,
+          "name": "arm64-exports.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-exports.txt",
+          "size": 10357,
+          "digest": "sha256:4bfe3b04f0d4dc30665c515bcadebeaebe55d8d62251dd1be1bfad5f87232935"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049807,
+          "name": "arm64-link-map.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-link-map.txt",
+          "size": 1154,
+          "digest": "sha256:97791ee0a1ee91af48dcf5a9e3e2649eb7d76c5dce260085eeb0ff45e6fe72e6"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049801,
+          "name": "arm64-linked-archive-members.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-linked-archive-members.txt",
+          "size": 67,
+          "digest": "sha256:a22405a8aeacd5b7ccd14787f640a39d11793a3d02f669f55472fb255d8813b1"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049815,
+          "name": "arm64-linked-symbols.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-linked-symbols.txt",
+          "size": 172,
+          "digest": "sha256:908b83e067dc49886e4faa0d9297d937eebeb7f4c76efc882bb41dd804b1fb22"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049842,
+          "name": "arm64-load-commands.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-load-commands.txt",
+          "size": 361498,
+          "digest": "sha256:4e2d535f5a73bda621382300d65b76d069e7acd80ea40c8587adca90553932ca"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049852,
+          "name": "arm64-probe-platform.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-probe-platform.txt",
+          "size": 196,
+          "digest": "sha256:bba5c9f6e37c3fe8a3a254b1297b86ceba7b5d8c9ed18c879c0727784c4bda46"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049854,
+          "name": "arm64-probe-undefined.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64-probe-undefined.txt",
+          "size": 11,
+          "digest": "sha256:fad4d20b5273b6fc02be72043d5783a5a014b237e463d91ebfde3321ece8738a"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049864,
+          "name": "arm64e-exports.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-exports.txt",
+          "size": 10793,
+          "digest": "sha256:2234a51362b10d5d3647d9f6d0d2bce58f744d166b2c0f64746027cac8167d79"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049857,
+          "name": "arm64e-link-map.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-link-map.txt",
+          "size": 1168,
+          "digest": "sha256:cc4b69dd18d0e69a65b01380bc49db221ca23da1102091b1be0ee73d373777ea"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049903,
+          "name": "arm64e-linked-archive-members.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-linked-archive-members.txt",
+          "size": 207,
+          "digest": "sha256:099444d1d3b7ff855c377100141ec6dce1d404c0079af96552bb708e774fb851"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049914,
+          "name": "arm64e-linked-symbols.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-linked-symbols.txt",
+          "size": 205,
+          "digest": "sha256:602cf56c9be4eb16e96774c07bb4a429dea96443d58cca9c37e7502dcc8b0cc4"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049915,
+          "name": "arm64e-load-commands.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-load-commands.txt",
+          "size": 389906,
+          "digest": "sha256:e8a6438337774955c7cd21ef71efe4cda32dde7646ccd5062a21071e90c1353a"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049926,
+          "name": "arm64e-probe-platform.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-probe-platform.txt",
+          "size": 197,
+          "digest": "sha256:d255ec7e67789f703264253e27975a8981777ed9911b75e596689ea9690d50de"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049922,
+          "name": "arm64e-probe-undefined.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--arm64e-probe-undefined.txt",
+          "size": 11,
+          "digest": "sha256:fad4d20b5273b6fc02be72043d5783a5a014b237e463d91ebfde3321ece8738a"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049960,
+          "name": "libclang_rt.ios.a",
+          "destination": "runtime-ios-builtins-47655009663-1--libclang_rt.ios.a",
+          "size": 457216,
+          "digest": "sha256:7e5550fb25122b35493db79c5138af802adf6747e66b0e3c8606d32364d30277"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049964,
+          "name": "provenance.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--provenance.txt",
+          "size": 275,
+          "digest": "sha256:9606256213c1d20d9cdef3c7ff514a58c32c584cc993f0c06411eedf20d0cc85"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049968,
+          "name": "runtime-inventory.txt",
+          "destination": "runtime-ios-builtins-47655009663-1--runtime-inventory.txt",
+          "size": 9300,
+          "digest": "sha256:7d621655a365952ec199e3df967bd000197ee609508d1453dee4f3c8e4e0ec14"
+        },
+        {
+          "release": 471210271,
+          "tag": "runtime-ios-builtins-47655009663-1",
+          "asset": 841049972,
+          "name": "SHA256SUMS",
+          "destination": "runtime-ios-builtins-47655009663-1--SHA256SUMS",
+          "size": 1644,
+          "digest": "sha256:ba490082d20e29d1c44bc12c2693efdaa03113a65af1b36cda060191284412c6"
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15977225899,
+      "name": "15977225899.zip",
+      "size": 971256667,
+      "digest": "sha256:6edf75f9360b2a43f3ddccf6806ec836ebaa0f95387f9e808f8da34302742196"
+    },
+    {
+      "id": 15976528975,
+      "name": "15976528975.zip",
+      "size": 19346,
+      "digest": "sha256:4e966bc4ad850accfa1d4aa0d22b511cfab9d476eb5ea73acaf82a22fc14775d"
+    }
+  ],
+  "checkpoint": 470957712
+}
