@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GhaintBadhan/Navsyl
-          ref: 5f4f52955a7ec04bfead75b876b98e6a042d9955
+          ref: 6747339dbe9c21d2ad30d8d240fef5107a44691b
           path: navsyl
           persist-credentials: false
           sparse-checkout: |
@@ -30,20 +30,20 @@ jobs:
       - name: Validate pinned source and report checker
         run: |
           set -euo pipefail
-          test "$(git -C navsyl rev-parse HEAD)" = 5f4f52955a7ec04bfead75b876b98e6a042d9955
+          test "$(git -C navsyl rev-parse HEAD)" = 6747339dbe9c21d2ad30d8d240fef5107a44691b
           test -z "$(git -C navsyl status --porcelain)"
           python3 -m py_compile navsyl/NativeBridge/package-r4-auto.py navsyl/NativeBridge/tests/verify-r4-report.py
           python3 navsyl/NativeBridge/tests/verify-r4-report.py --selftest
-      - name: Retrieve verified R2 project
+      - name: Retrieve device-verified R3.1 project
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/852217959" > "$RUNNER_TEMP/R2.zip"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/852555923" > "$RUNNER_TEMP/R31.zip"
       - name: Create complete locally provisioning project
         run: |
           set -euo pipefail
-          python3 navsyl/NativeBridge/package-r4-auto.py "$RUNNER_TEMP/R2.zip" navsyl/NativeBridge/tests/device-probe-r4-auto.mm navsyl/NativeBridge/tests/llvm-backend-r4.cpp navsyl/NativeBridge/tests/sdk27.2-layout.txt "$RUNNER_TEMP/NavsylNativeProbe-R4-Auto.zip"
+          python3 navsyl/NativeBridge/package-r4-auto.py "$RUNNER_TEMP/R31.zip" navsyl/NativeBridge/tests/device-probe-r4-auto.mm navsyl/NativeBridge/tests/llvm-backend-r4.cpp navsyl/NativeBridge/tests/sdk27.2-layout.txt "$RUNNER_TEMP/NavsylNativeProbe-R4-Auto.zip"
           cd "$RUNNER_TEMP"
           sha256sum NavsylNativeProbe-R4-Auto.zip > NavsylNativeProbe-R4-Auto-SHA256SUMS.txt
       - name: Preserve private project ZIP
