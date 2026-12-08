@@ -1,0 +1,58 @@
+name: Navsyl - R3.1 Auto corrected SDK probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/navsyl-device-probe-r31-auto.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: 011f099b7044b6fab3b0a0adc0b5e4a3cf6af6d2
+          path: navsyl
+          persist-credentials: false
+          sparse-checkout: |
+            NativeBridge/package-r31-auto.py
+            NativeBridge/tests/device-probe-r31-auto.mm
+            NativeBridge/tests/llvm-backend-r31.cpp
+            NativeBridge/tests/sdk27.2-layout.txt
+          sparse-checkout-cone-mode: false
+      - name: Verify exact source and SDK path metadata
+        run: |
+          set -euo pipefail
+          test "$(git -C navsyl rev-parse HEAD)" = 011f099b7044b6fab3b0a0adc0b5e4a3cf6af6d2
+          test "$(git -C navsyl hash-object NativeBridge/package-r31-auto.py)" = 56206469ba89ba3175accd247d63885cab49f44e
+          test "$(git -C navsyl hash-object NativeBridge/tests/device-probe-r31-auto.mm)" = 28f9aba2bce66efa6eced4adbf219eefa75a72e3
+          test "$(git -C navsyl hash-object NativeBridge/tests/llvm-backend-r31.cpp)" = c842eb743c851b1db454173802ffb8e346f44504
+          test "$(git -C navsyl hash-object NativeBridge/tests/sdk27.2-layout.txt)" = 9ddf43d55c83dd58b0914bcf31d60612ca4fc5ad
+          python3 -m py_compile navsyl/NativeBridge/package-r31-auto.py
+      - name: Retrieve verified R2 project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/852217959" > "$RUNNER_TEMP/R2.zip"
+      - name: Create complete locally provisioning project
+        run: |
+          set -euo pipefail
+          python3 navsyl/NativeBridge/package-r31-auto.py "$RUNNER_TEMP/R2.zip" navsyl/NativeBridge/tests/device-probe-r31-auto.mm navsyl/NativeBridge/tests/llvm-backend-r31.cpp navsyl/NativeBridge/tests/sdk27.2-layout.txt "$RUNNER_TEMP/NavsylNativeProbe-R3.1-Auto.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum NavsylNativeProbe-R3.1-Auto.zip > NavsylNativeProbe-R3.1-Auto-SHA256SUMS.txt
+      - name: Preserve private project ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="navsyl-native-probe-r31-auto-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" NavsylNativeProbe-R3.1-Auto.zip NavsylNativeProbe-R3.1-Auto-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Native Probe R3.1 Auto - compiler configuration corrections" --notes "Private test project only. No SDK or proprietary resource ZIP transferred to CI. Export IPA in Nyxian using existing locally installed SDK 27.2 and compiler resources. Keep resulting test IPA private."
+          echo "Private draft: $tag" >> "$GITHUB_STEP_SUMMARY"
