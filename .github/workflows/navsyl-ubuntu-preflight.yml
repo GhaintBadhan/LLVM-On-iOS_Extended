@@ -17,16 +17,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GhaintBadhan/Navsyl
-          ref: 1eebf0873523d6490af50558c797c0ed2f599f95
+          ref: a5ed16350d39691200f8007a576a8ec954bf574f
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/LLVM-On-iOS_Extended
+          ref: 51d57f9dd0b57321f3fd134b1421be9c1707fa4e
+          path: .producer-tools
+          persist-credentials: false
+          sparse-checkout: |
+            Scripts/component-transport.py
+            Scripts/component-snapshot.py
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test pinned producer transport and snapshot fixtures
+        run: |
+          python3 .producer-tools/Scripts/component-snapshot.py test
+          python3 .producer-tools/Scripts/component-transport.py test
       - name: Select host LLVM inspection tools
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1eebf0873523d6490af50558c797c0ed2f599f95
+          test "$(git rev-parse HEAD)" = a5ed16350d39691200f8007a576a8ec954bf574f
           for suffix in -21 -20 -19 -18 ""; do
             if command -v "llvm-nm$suffix" >/dev/null && command -v "llvm-ar$suffix" >/dev/null && command -v "llvm-objdump$suffix" >/dev/null; then
               printf 'LLVM_NM=llvm-nm%s\nLLVM_AR=llvm-ar%s\nLLVM_OBJDUMP=llvm-objdump%s\n' "$suffix" "$suffix" "$suffix" >> "$GITHUB_ENV"
@@ -46,10 +60,19 @@ jobs:
           set -euo pipefail
           staging="$RUNNER_TEMP/navsyl-toolchain"
           mkdir "$staging"
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/843743436" > "$staging/compiler.zip"
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/839936722" > "$staging/snapshot.json"
+          for record in \
+            '839936722 snapshot.json' \
+            '839936759 transport.json' \
+            '839936719 cmark.part-0000' \
+            '839936717 headers.part-0000' \
+            '839936721 llvm-clang-lld.part-0000' \
+            '839936736 swift-compiler.part-0000' \
+            '839936755 toolchain-resources.part-0000'; do
+            read -r id name <<< "$record"
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$staging/$name"
+          done
       - name: Verify and restore pinned compiler inventory
-        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain"
+        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain" .producer-tools/Scripts
       - name: Inspect archives, entry points and support dylibs
         shell: bash
         run: |

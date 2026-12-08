@@ -19,16 +19,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GhaintBadhan/Navsyl
-          ref: a83f50c572c3734f8424296213fe25499ca64802
+          ref: a5ed16350d39691200f8007a576a8ec954bf574f
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/LLVM-On-iOS_Extended
+          ref: 51d57f9dd0b57321f3fd134b1421be9c1707fa4e
+          path: .producer-tools
+          persist-credentials: false
+          sparse-checkout: |
+            Scripts/component-transport.py
+            Scripts/component-snapshot.py
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test pinned producer transport and snapshot fixtures
+        run: |
+          python3 .producer-tools/Scripts/component-snapshot.py test
+          python3 .producer-tools/Scripts/component-transport.py test
       - name: Verify pinned Navsyl revision and select installed SDK
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a83f50c572c3734f8424296213fe25499ca64802
+          test "$(git rev-parse HEAD)" = a5ed16350d39691200f8007a576a8ec954bf574f
           for app in /Applications/Xcode*.app; do
             dev="$app/Contents/Developer"
             version="$(DEVELOPER_DIR="$dev" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
@@ -48,10 +62,19 @@ jobs:
           set -euo pipefail
           staging="$RUNNER_TEMP/navsyl-toolchain"
           mkdir "$staging"
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/843743436" > "$staging/compiler.zip"
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/839936722" > "$staging/snapshot.json"
+          for record in \
+            '839936722 snapshot.json' \
+            '839936759 transport.json' \
+            '839936719 cmark.part-0000' \
+            '839936717 headers.part-0000' \
+            '839936721 llvm-clang-lld.part-0000' \
+            '839936736 swift-compiler.part-0000' \
+            '839936755 toolchain-resources.part-0000'; do
+            read -r id name <<< "$record"
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$staging/$name"
+          done
       - name: Verify and restore the 5851-entry compiler cohort
-        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain"
+        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain" .producer-tools/Scripts
       - name: Compile native ARM64 bridge
         shell: bash
         run: |
