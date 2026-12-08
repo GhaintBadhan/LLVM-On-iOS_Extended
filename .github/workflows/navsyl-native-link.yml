@@ -1,0 +1,74 @@
+name: Navsyl - Native compiler linkage gate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: navsyl-native-compiler-gate
+  cancel-in-progress: false
+jobs:
+  apple-link:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # Draft release asset access requires push-level repository permission.
+    # Only the download step receives this repository-scoped token.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: a83f50c572c3734f8424296213fe25499ca64802
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned Navsyl revision and select installed SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a83f50c572c3734f8424296213fe25499ca64802
+          for app in /Applications/Xcode*.app; do
+            dev="$app/Contents/Developer"
+            version="$(DEVELOPER_DIR="$dev" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+            printf '%s: iPhoneOS %s\n' "$app" "$version"
+            if [[ "$version" == 27.2 ]]; then
+              printf 'DEVELOPER_DIR=%s\n' "$dev" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Required installed iOS SDK 27.2 is unavailable; no SDK substitution."
+          exit 1
+      - name: Download pinned producer release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          mkdir "$staging"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/843743436" > "$staging/compiler.zip"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/839936722" > "$staging/snapshot.json"
+      - name: Verify and restore the 5851-entry compiler cohort
+        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain"
+      - name: Compile native ARM64 bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcodebuild -version
+          bash NativeBridge/build-apple.sh "$(cat "$staging/root-path.txt")" "$staging/snapshot.json" "$sdk" "$staging/objects"
+          for object in "$staging/objects/bridge.o" "$staging/objects/llvm_backend.o"; do
+            test "$(xcrun lipo -archs "$object")" = arm64
+            xcrun vtool -show-build "$object"
+          done
+          echo 'ARM64 object gate passed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Attempt strict iOS link without unresolved-symbol suppression
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          python3 NativeBridge/link-apple.py "$(cat "$staging/root-path.txt")" "$staging/snapshot.json" "$(xcrun --sdk iphoneos --show-sdk-path)" "$staging/objects"
+          echo 'Link-only gate passed. Device execution and runtime closure remain unverified.' >> "$GITHUB_STEP_SUMMARY"
