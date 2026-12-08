@@ -9,7 +9,7 @@ concurrency:
 jobs:
   apple-link:
     if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     # Draft release asset access requires push-level repository permission.
     # Only the download step receives this repository-scoped token.
@@ -43,17 +43,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = fd9b33624fc5d8060678813119bf04d0b26b84af
-          for app in /Applications/Xcode*.app; do
-            dev="$app/Contents/Developer"
-            version="$(DEVELOPER_DIR="$dev" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
-            printf '%s: iPhoneOS %s\n' "$app" "$version"
-            if [[ "$version" == 27.2 ]]; then
-              printf 'DEVELOPER_DIR=%s\n' "$dev" >> "$GITHUB_ENV"
-              exit 0
-            fi
-          done
-          echo "::error::Required installed iOS SDK 27.2 is unavailable; no SDK substitution."
-          exit 1
+          test "$(uname -m)" = arm64
+          dev="/Applications/Xcode_27.2.app/Contents/Developer"
+          test -d "$dev"
+          export DEVELOPER_DIR="$dev"
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = "Xcode 27.2"
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = 27.2
+          printf 'DEVELOPER_DIR=%s\n' "$dev" >> "$GITHUB_ENV"
       - name: Download pinned producer release inputs
         env:
           GH_TOKEN: ${{ github.token }}
