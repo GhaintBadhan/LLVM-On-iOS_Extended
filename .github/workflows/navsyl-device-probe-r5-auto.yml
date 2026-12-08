@@ -1,0 +1,54 @@
+name: Navsyl - R5 Auto independent application export
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/navsyl-device-probe-r5-auto.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: 2746191334e12d0dbad1f0400ae0d44029daac7c
+          path: navsyl
+          persist-credentials: false
+          sparse-checkout: |
+            NativeBridge/package-r5-auto.py
+            NativeBridge/tests/device-probe-r5-auto.mm
+            NativeBridge/tests/sdk27.2-layout.txt
+          sparse-checkout-cone-mode: false
+      - name: Validate pinned packaging script
+        run: |
+          set -euo pipefail
+          test "$(git -C navsyl rev-parse HEAD)" = 2746191334e12d0dbad1f0400ae0d44029daac7c
+          test -z "$(git -C navsyl status --porcelain)"
+          python3 -m py_compile navsyl/NativeBridge/package-r5-auto.py
+      - name: Retrieve device-verified R4 project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/852627820" > "$RUNNER_TEMP/R4.zip"
+      - name: Create complete R5 project ZIP
+        run: |
+          set -euo pipefail
+          python3 navsyl/NativeBridge/package-r5-auto.py "$RUNNER_TEMP/R4.zip" navsyl/NativeBridge/tests/device-probe-r5-auto.mm navsyl/NativeBridge/tests/sdk27.2-layout.txt "$RUNNER_TEMP/NavsylNativeProbe-R5-Auto.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum NavsylNativeProbe-R5-Auto.zip > NavsylNativeProbe-R5-Auto-SHA256SUMS.txt
+      - name: Preserve private project ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="navsyl-native-probe-r5-auto-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" NavsylNativeProbe-R5-Auto.zip NavsylNativeProbe-R5-Auto-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Native Probe R5 Auto - independent application export" --notes "Complete private test project, directly based on device-verified R4. Export IPA in Nyxian with existing local SDK and compiler resources. Sign and install the probe; tap Build and export test IPA. Share results.plist and the generated unsigned NavsylHello.ipa. Separate signing and launch verification required for the generated app."
+          echo "Private draft: $tag" >> "$GITHUB_STEP_SUMMARY"
