@@ -1,0 +1,99 @@
+name: Navsyl - Collect compiler inputs
+on:
+  workflow_dispatch:
+    inputs:
+      include_optional:
+        description: 'Include experimental language services and SwiftPM candidates'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: navsyl-compiler-collection
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INCLUDE_OPTIONAL: ${{ inputs.include_optional }}
+    steps:
+      - name: Collect exact existing compiler assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = GhaintBadhan/LLVM-On-iOS_Extended
+          root="$RUNNER_TEMP/navsyl-inputs"
+          mkdir -p "$root"/{compiler,metadata,optional}
+          cd "$root"
+          cat > metadata/pinned-assets.tsv <<'ASSETS'
+          compiler	843743436	15977225899.zip	971256667	6edf75f9360b2a43f3ddccf6806ec836ebaa0f95387f9e808f8da34302742196
+          metadata	843745124	15976528975.zip	19346	4e966bc4ad850accfa1d4aa0d22b511cfab9d476eb5ea73acaf82a22fc14775d
+          metadata	839936722	snapshot.json	1290706	5a36b66dc8c4fd3959d7ff1742f4bf7785dae9b24943b0772ae6f772251391bf
+          metadata	839936759	transport.json	14129	47faf331d9873b12b13efd903bc9967fcb071431d41283945fdffb5b1bf0d54f
+          metadata	843730578	toolchain-4388668b7e69-47621051890-1--manifest.json	14149	b603f413e366885783828cce7fff9f1f97a18ad8c46bae736818d5276aa1c63e
+          metadata	843734660	toolchain-4388668b7e69-47621051890-1--verification-report.json	248410	3a789df7bc3c5239237567845796ec4f7218f9ac598f81229fb3e1ef30a9187f
+          metadata	843745223	consolidation-manifest.json	1678	10534ac8a211914c2da3dcb796d4861c3de6c981408570c74377a189885b94e0
+          optional	843735336	v4-swiftpm-47695663972-1--V4-SwiftPM-SwiftPM.tar.gz	19947702	74807f7942683f619bfd18f1972b6ac1fcf299c63c24101c23d835e229b4cc0a
+          optional	843735601	v4-swiftpm-47695663972-1--V4-SwiftPM-SwiftPMDataModel.tar.gz	15354871	297e4340a5980e92501bcb7188242dd98b337ff7dccbd0c79eb5d709371514b1
+          optional	843736177	v4-swiftpm-47692741193-1--V4-SwiftPM-PackageDescription.tar.gz	675954	dd1f04dbfaad9e28a73ddc2f8b1926516960b962297a6cb85a5cdedb0006cf33
+          optional	843736330	v4-sourcekit-47687064794-1--candidate-manifest.json	4903	613daf955e4851527208b74e27ea4334d7a2f2f887746652dbee7bc959f48869
+          optional	843736465	v4-sourcekit-47687064794-1--V4-sourcekit-candidate.tar.gz	46351174	5afd970c92207d37a2c404bf40403bcb0f1e6ff985efeaa33cbfbd26a9a4f3ed
+          optional	843737044	v4-runtime-recovery-47685490383-1--V4-Recovered-iOS-Runtimes.zip	6195891	8eac68e9b001a403f2523f435640f4949a7fde9e4e6b8c124c5b590a1efdd620
+          optional	843737276	v4-clangd-47689205325-1--candidate-manifest.json	1024	c33d6fb4203c42b77fb1e2ae7a3a7198228bcc2780b491812e2ac51eb521f096
+          optional	843737417	v4-clangd-47689205325-1--V4-clangd-candidate.tar.gz	19158716	b152d58460133002de2da35ee917b50da44e5b4cc32003db5640c28e65c90d06
+          optional	842526589	assembly-manifest.json	10612	fa1e6d75e69f45cd1939ed61fe6a30efd6097169647145e370cd0318cb27aa2b
+          optional	842526680	assembly-report.json	39367	1ac0c6394eef1aa77622feef1e54e75d1b0ab0574e421e7fdca50690382b52a9
+          optional	843735131	v4-swiftpm-47695663972-1--swiftpm-SHA256SUMS	285	a6a4888243f3d096fc2c209601c345117c221797f7c65da1e10fe33429b771af
+          optional	843736028	v4-swiftpm-47692741193-1--swiftpm-SHA256SUMS	195	785e31cee6b963dc9562ab1d1949c77ed5ed382677186755961ed7c3036a63b3
+          optional	843736652	v4-sourcekit-47687064794-1--V4-sourcekit-candidate.tar.gz.sha256	96	679b653f7996f70dc4777f7916b243e6cc2be8e005ab6a5d45f36a7f908151b5
+          optional	843737178	v4-runtime-recovery-47685490383-1--V4-Recovered-iOS-Runtimes.zip.sha256	96	b7370a751a63d6abd1029384912eb50bcc593d42caa1b6b783ca1eb8bf5c87e6
+          optional	843737591	v4-clangd-47689205325-1--V4-clangd-candidate.tar.gz.sha256	93	6201f938c719fbf400c2bc99f94942cf58ee3f024b81c87af28d4af9e9d24ce1
+          ASSETS
+          printf 'group\tasset_id\tname\tbytes\tsha256\n' > metadata/collected.tsv
+          while IFS=$'\t' read -r group id name bytes digest; do
+            if [[ "$group" == optional && "$INCLUDE_OPTIONAL" != true ]]; then continue; fi
+            endpoint="repos/$GITHUB_REPOSITORY/releases/assets/$id"
+            gh api "$endpoint" > "$RUNNER_TEMP/navsyl-asset.json"
+            jq -e --arg name "$name" --arg sha "sha256:$digest" --argjson size "$bytes" --argjson id "$id" \
+              '.id == $id and .name == $name and .size == $size and .digest == $sha' \
+              "$RUNNER_TEMP/navsyl-asset.json" > /dev/null
+            dest="$group/$name"
+            gh api -H 'Accept: application/octet-stream' "$endpoint" > "$dest.partial"
+            test "$(stat -c %s "$dest.partial")" = "$bytes"
+            printf '%s  %s\n' "$digest" "$dest.partial" | sha256sum -c - > /dev/null
+            mv "$dest.partial" "$dest"
+            printf '%s\t%s\t%s\t%s\t%s\n' "$group" "$id" "$name" "$bytes" "$digest" >> metadata/collected.tsv
+          done < metadata/pinned-assets.tsv
+          unzip -tq compiler/15977225899.zip > /dev/null
+          unzip -Z1 compiler/15977225899.zip > metadata/compiler-zip-inventory.txt
+          cat > metadata/README.txt <<'INFO'
+          Original compiler release assets, pinned by ID, byte count and SHA-256.
+          Optional service candidates are not certified for combined device use.
+          No private repository access, Apple SDK, or signing credentials.
+          No compiler rebuild. Keep this collection as an unpublished draft.
+          Verify after extracting: sha256sum -c SHA256SUMS
+          INFO
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS > /dev/null
+          zip -q -0 -r "$RUNNER_TEMP/Navsyl-compiler-inputs.zip" .
+          unzip -tq "$RUNNER_TEMP/Navsyl-compiler-inputs.zip" > /dev/null
+          zip -q -6 -r "$RUNNER_TEMP/Navsyl-metadata.zip" metadata SHA256SUMS
+          cd "$RUNNER_TEMP"
+          sha256sum Navsyl-compiler-inputs.zip Navsyl-metadata.zip > Navsyl-collection-SHA256SUMS.txt
+          test "$(stat -c %s Navsyl-compiler-inputs.zip)" -lt 2147483648
+      - name: Save verified collection to an unpublished draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="navsyl-inputs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cd "$RUNNER_TEMP"
+          # Explicit draft only: never publish, overwrite, or expose files as public Actions artifacts.
+          gh release create "$tag" Navsyl-compiler-inputs.zip Navsyl-metadata.zip Navsyl-collection-SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Navsyl compiler inputs $GITHUB_RUN_ID" \
+            --notes "Unpublished owner-only development collection. Existing compiler candidates; no build or device certification. Keep as draft."
+          url="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,url --jq 'if .isDraft then .url else error("Not a draft") end')"
+          printf 'Verified compiler collection saved to [draft release](%s). Do not publish.\n' "$url" >> "$GITHUB_STEP_SUMMARY"
