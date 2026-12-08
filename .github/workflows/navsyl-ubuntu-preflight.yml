@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GhaintBadhan/Navsyl
-          ref: a5ed16350d39691200f8007a576a8ec954bf574f
+          ref: fd9b33624fc5d8060678813119bf04d0b26b84af
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a5ed16350d39691200f8007a576a8ec954bf574f
+          test "$(git rev-parse HEAD)" = fd9b33624fc5d8060678813119bf04d0b26b84af
           for suffix in -21 -20 -19 -18 ""; do
             if command -v "llvm-nm$suffix" >/dev/null && command -v "llvm-ar$suffix" >/dev/null && command -v "llvm-objdump$suffix" >/dev/null; then
               printf 'LLVM_NM=llvm-nm%s\nLLVM_AR=llvm-ar%s\nLLVM_OBJDUMP=llvm-objdump%s\n' "$suffix" "$suffix" "$suffix" >> "$GITHUB_ENV"
@@ -52,6 +52,8 @@ jobs:
           sudo apt-get install -y llvm
           printf 'LLVM_NM=llvm-nm\nLLVM_AR=llvm-ar\nLLVM_OBJDUMP=llvm-objdump\n' >> "$GITHUB_ENV"
           llvm-nm --version
+      - name: Test symbol audit parser before restoring inputs
+        run: python3 NativeBridge/audit-link-symbols.py --self-test
       - name: Download exact producer inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +82,13 @@ jobs:
           staging="$RUNNER_TEMP/navsyl-toolchain"
           python3 NativeBridge/inspect-toolchain.py "$(cat "$staging/root-path.txt")" "$staging/snapshot.json" "$staging/preflight.json" --ar "$LLVM_AR" --nm "$LLVM_NM" --objdump "$LLVM_OBJDUMP"
           echo 'Ubuntu preflight passed: inventory, archive readability, entry points and dylib inspection. No SDK, native link or device execution certified.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit non-Apple archive exclusion candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          python3 NativeBridge/audit-link-symbols.py --root "$(cat "$staging/root-path.txt")" --snapshot "$staging/snapshot.json" --report "$staging/archive-symbol-audit.json" --nm "$LLVM_NM"
+          echo 'Conservative static symbol audit completed. No archives were removed; actual linker selection and device execution remain unverified.' >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve diagnostic report as private draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,6 +96,6 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/navsyl-toolchain"
-          sha256sum preflight.json > preflight-SHA256SUMS.txt
+          sha256sum preflight.json archive-symbol-audit.json > preflight-SHA256SUMS.txt
           tag="navsyl-preflight-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" preflight.json preflight-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Ubuntu preflight $GITHUB_RUN_ID" --notes "Diagnostic report only; no compiler binaries or SDK. Native linkage and execution not certified."
+          gh release create "$tag" preflight.json archive-symbol-audit.json preflight-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Ubuntu preflight $GITHUB_RUN_ID" --notes "Diagnostic report only; no compiler binaries or SDK. Native linkage and execution not certified."
