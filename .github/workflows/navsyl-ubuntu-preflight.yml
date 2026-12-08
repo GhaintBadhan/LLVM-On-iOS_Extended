@@ -1,0 +1,69 @@
+name: Navsyl - Ubuntu compiler preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: navsyl-ubuntu-preflight
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: 1eebf0873523d6490af50558c797c0ed2f599f95
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Select host LLVM inspection tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1eebf0873523d6490af50558c797c0ed2f599f95
+          for suffix in -21 -20 -19 -18 ""; do
+            if command -v "llvm-nm$suffix" >/dev/null && command -v "llvm-ar$suffix" >/dev/null && command -v "llvm-objdump$suffix" >/dev/null; then
+              printf 'LLVM_NM=llvm-nm%s\nLLVM_AR=llvm-ar%s\nLLVM_OBJDUMP=llvm-objdump%s\n' "$suffix" "$suffix" "$suffix" >> "$GITHUB_ENV"
+              "llvm-nm$suffix" --version
+              exit 0
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y llvm
+          printf 'LLVM_NM=llvm-nm\nLLVM_AR=llvm-ar\nLLVM_OBJDUMP=llvm-objdump\n' >> "$GITHUB_ENV"
+          llvm-nm --version
+      - name: Download exact producer inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          mkdir "$staging"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/843743436" > "$staging/compiler.zip"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/839936722" > "$staging/snapshot.json"
+      - name: Verify and restore pinned compiler inventory
+        run: python3 Scripts/restore-toolchain.py "$RUNNER_TEMP/navsyl-toolchain"
+      - name: Inspect archives, entry points and support dylibs
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/navsyl-toolchain"
+          python3 NativeBridge/inspect-toolchain.py "$(cat "$staging/root-path.txt")" "$staging/snapshot.json" "$staging/preflight.json" --ar "$LLVM_AR" --nm "$LLVM_NM" --objdump "$LLVM_OBJDUMP"
+          echo 'Ubuntu preflight passed: inventory, archive readability, entry points and dylib inspection. No SDK, native link or device execution certified.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve diagnostic report as private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/navsyl-toolchain"
+          sha256sum preflight.json > preflight-SHA256SUMS.txt
+          tag="navsyl-preflight-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" preflight.json preflight-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Ubuntu preflight $GITHUB_RUN_ID" --notes "Diagnostic report only; no compiler binaries or SDK. Native linkage and execution not certified."
