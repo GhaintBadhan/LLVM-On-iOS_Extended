@@ -1,0 +1,54 @@
+name: Navsyl - R7C original Velora native build
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/navsyl-device-probe-r7c-auto.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: 050205ebd47e7bd187cdca2371bb0be947748b45
+          path: navsyl
+          persist-credentials: false
+          sparse-checkout: |
+            NativeBridge/package-r7c-auto.py
+            NativeBridge/tests/device-probe-r7c-auto.mm
+            NativeBridge/tests/sdk27.2-layout.txt
+          sparse-checkout-cone-mode: false
+      - name: Validate pinned packaging script
+        run: |
+          set -euo pipefail
+          test "$(git -C navsyl rev-parse HEAD)" = 050205ebd47e7bd187cdca2371bb0be947748b45
+          test -z "$(git -C navsyl status --porcelain)"
+          python3 -m py_compile navsyl/NativeBridge/package-r7c-auto.py
+      - name: Retrieve device-verified R7A project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/854118220" > "$RUNNER_TEMP/R7A.zip"
+      - name: Create complete R7C project ZIP
+        run: |
+          set -euo pipefail
+          python3 navsyl/NativeBridge/package-r7c-auto.py "$RUNNER_TEMP/R7A.zip" navsyl/NativeBridge/tests/device-probe-r7c-auto.mm navsyl/NativeBridge/tests/sdk27.2-layout.txt "$RUNNER_TEMP/NavsylNativeProbe-R7C-Auto.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum NavsylNativeProbe-R7C-Auto.zip > NavsylNativeProbe-R7C-Auto-SHA256SUMS.txt
+      - name: Preserve private project ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="navsyl-native-probe-r7c-auto-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" NavsylNativeProbe-R7C-Auto.zip NavsylNativeProbe-R7C-Auto-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Native Probe R7C Auto - original Velora build" --notes "Complete R7C probe based on R7A. Compile/sign/install normally. Import the exact unchanged original Velora Evolution 2.1.0 OpenSourceUI ZIP from Files, then build. Share results.plist. No Velora source or SDK in CI. Device verification pending."
+          echo "Private draft: $tag" >> "$GITHUB_STEP_SUMMARY"
