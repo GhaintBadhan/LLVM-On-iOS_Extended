@@ -1,0 +1,57 @@
+name: Navsyl - Integrated IDE 0.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/navsyl-integrated-02.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'GhaintBadhan/LLVM-On-iOS_Extended' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GhaintBadhan/Navsyl
+          ref: c1515841386b45eebd44e8ef85a07659a6c191bf
+          path: navsyl
+          persist-credentials: false
+          sparse-checkout: |
+            NativeBridge/package-integrated-02.py
+            Sources/NavsylCore/
+            Sources/NavsylApp/
+            Tests/IntegratedBridgeSmoke/
+          sparse-checkout-cone-mode: false
+      - name: Verify source and exercise Core bridge
+        run: |
+          set -euo pipefail
+          test "$(git -C navsyl rev-parse HEAD)" = c1515841386b45eebd44e8ef85a07659a6c191bf
+          test -z "$(git -C navsyl status --porcelain)"
+          python3 -m py_compile navsyl/NativeBridge/package-integrated-02.py
+          swiftc -swift-version 5 -module-name NavsylCore navsyl/Sources/NavsylCore/*.swift navsyl/Sources/NavsylApp/NativeCore.swift navsyl/Tests/IntegratedBridgeSmoke/main.swift -o "$RUNNER_TEMP/core-bridge-test"
+          "$RUNNER_TEMP/core-bridge-test"
+      - name: Retrieve stable 0.1 source project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/854319217" > "$RUNNER_TEMP/Stable01.zip"
+      - name: Assemble integrated IDE project
+        run: |
+          set -euo pipefail
+          python3 navsyl/NativeBridge/package-integrated-02.py "$RUNNER_TEMP/Stable01.zip" navsyl/Sources/NavsylApp/main.mm navsyl/Sources/NavsylApp/NativeCore.swift "$RUNNER_TEMP/Navsyl-Integrated-0.2.0.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum Navsyl-Integrated-0.2.0.zip > Navsyl-Integrated-0.2.0-SHA256SUMS.txt
+      - name: Preserve private project ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="navsyl-integrated-02-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" Navsyl-Integrated-0.2.0.zip Navsyl-Integrated-0.2.0-SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Navsyl Integrated 0.2.0 - lightweight project and editor candidate" --notes "Stable 0.1 source package rebased. Back up projects before upgrade; same normal signing identity. Test existing projects, generic project archive roundtrip, file editing/creation/move/delete, build settings, cache cleanup and offline builds. No compiler rebuild, SDK payload, SourceKit, clangd or SwiftPM. Device validation pending. Keep generated IDE IPA private."
+          echo "Private draft: $tag" >> "$GITHUB_STEP_SUMMARY"
