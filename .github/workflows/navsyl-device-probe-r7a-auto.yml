@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GhaintBadhan/Navsyl
-          ref: 6cbc018f8b598ca6314d343e4832b742c6aef817
+          ref: 63c561af389e29ef6a9ad28f6dd96107c3289390
           path: navsyl
           persist-credentials: false
           sparse-checkout: |
@@ -29,7 +29,7 @@ jobs:
       - name: Validate pinned packaging script
         run: |
           set -euo pipefail
-          test "$(git -C navsyl rev-parse HEAD)" = 6cbc018f8b598ca6314d343e4832b742c6aef817
+          test "$(git -C navsyl rev-parse HEAD)" = 63c561af389e29ef6a9ad28f6dd96107c3289390
           test -z "$(git -C navsyl status --porcelain)"
           python3 -m py_compile navsyl/NativeBridge/package-r7a-auto.py
       - name: Retrieve device-verified R6B project
