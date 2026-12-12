@@ -309,7 +309,7 @@ jobs:
           ) &
           heartbeat=$!
           trap 'kill "$heartbeat" 2>/dev/null || true' EXIT
-          python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
+          python3 Scripts/measure-build.py slice-metrics.json .compiler-workspace python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
       - name: Save intermediate compiler checkpoint
         id: save
         if: ${{ steps.compiler.outputs.result == 'checkpoint' || steps.compiler.outputs.result == 'ready' }}
@@ -373,6 +373,7 @@ jobs:
           path: |
             compiler-source.log
             compiler-build.log
+            slice-metrics.json
             verification-report.json
           if-no-files-found: warn
       - name: Upload completed compiler output

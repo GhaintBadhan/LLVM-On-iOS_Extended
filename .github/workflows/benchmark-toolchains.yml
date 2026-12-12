@@ -1,0 +1,85 @@
+name: Compare clean iOS toolchain builds
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: ARM64 runner for both clean builds
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [original, extended]
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 355
+    env:
+      RUNNER_IMAGE: ${{ inputs.runner }}
+      LLVM_BACKEND_PROFILE: apple-arm64
+      LLVM_OPTIMIZATION_PROFILE: release
+      LLVM_LANGUAGE_SERVICES: 'off'
+      MODERN_RUNTIME_TARGETS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.variant == 'original'
+        with:
+          repository: emexlab/LLVM-On-iOS
+          ref: bdd699c7395591f31067102acb0c0ca7dcf0159d
+          path: work
+          persist-credentials: false
+      - name: Prepare pinned sources outside timed build
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          if [[ "${{ matrix.variant }}" == original ]]; then
+            (cd work && make .checkout-stamp)
+            git -C work rev-parse HEAD > revisions.txt
+          else
+            mkdir work
+            git archive HEAD Makefile Scripts | tar -xf - -C work
+            make -C work SWIFT_BRANCH=swift-6.4.2-RELEASE swift
+            git rev-parse HEAD > revisions.txt
+          fi
+          for repo in swift llvm-project; do git -C work/$repo rev-parse HEAD >> revisions.txt; done
+      - name: Measure clean build through framework assembly
+        timeout-minutes: 285
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.variant }}" == extended ]]; then
+            export SWIFT_BRANCH=swift-6.4.2-RELEASE
+            python3 Scripts/measure-build.py metrics.json work make -C work -o swift LLVM.xcframework
+          else
+            (cd work && python3 ../Scripts/measure-build.py ../metrics.json . make LLVM.xcframework)
+          fi
+          test -s work/LLVM.xcframework/Info.plist
+          echo complete > result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.variant }}-${{ github.run_attempt }}
+          path: |
+            metrics.json
+            result.txt
+            revisions.txt
+  compare:
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: benchmark-*-${{ github.run_attempt }}
+          path: reports
+      - run: |
+          set -eo pipefail
+          python3 Scripts/compare-performance.py reports/benchmark-original-$GITHUB_RUN_ATTEMPT reports/benchmark-extended-$GITHUB_RUN_ATTEMPT | tee -a "$GITHUB_STEP_SUMMARY"
