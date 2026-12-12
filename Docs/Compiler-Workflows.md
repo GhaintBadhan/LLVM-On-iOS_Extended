@@ -1,12 +1,11 @@
 # Compiler workflow map
 
-Both compiler workflows run manually. See the [current defaults](../README.md#start-a-build).
+The only active workflow is **Build or restore compiler toolchain**. It runs manually. See the [current defaults](../README.md#start-a-build).
 
 | Task | Workflow and settings | Result |
 |---|---|---|
 | Build the compiler | [Build or restore](../.github/workflows/build-compiler.yml) with defaults | Up to five sequential compiler jobs |
 | Time compiler slices | Enable `measure_slices` | Optional JSON in the compiler logs |
-| Compare upstream and Extended | [Compare clean builds](../.github/workflows/benchmark-toolchains.yml) | Linux fixture tests followed by two macOS builds and a comparison |
 | Resume a build | Enter `checkpoint_tag` and `checkpoint_pin` on the producer revision | Restored workspace |
 | Select libraries | Set a [compiler goal](../MODULAR-BUILD.md#building-selected-components) | Component checkpoint and selected archive exports |
 | Assemble saved inputs | Disable `full_build` and `native_swiftpm`, supply `component_tag` and `component_pin` | Reassembled artifact |

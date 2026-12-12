@@ -50,7 +50,7 @@ Without the two exports, local Make uses Swift 6.4.0 and the ten-backend `baseli
 
 ## Performance and verification
 
-[Compare clean iOS toolchain builds](https://github.com/GhaintBadhan/LLVM-On-iOS_Extended/actions/workflows/benchmark-toolchains.yml) is a separate manual workflow. It checks the measurement code, then builds upstream and Extended on two macOS jobs. For timing a normal compiler job instead, enable `measure_slices`. Its log artifact includes `slice-metrics.json` when collection succeeds.
+Enable `measure_slices` in the main workflow to record timing and resource use. The compiler log artifact includes `slice-metrics.json` when collection succeeds. Run `python3 Scripts/test-performance.py` locally to check the measurement tools.
 
 [Performance guidance](Docs/Performance.md) covers timing boundaries, memory accounting and the on-device test helper. Host measurements cannot establish iPhone runtime performance. Local fixtures exercise the build scripts. A complete macOS build and real device tests are still needed to verify the current candidate.
 
