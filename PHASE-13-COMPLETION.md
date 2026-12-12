@@ -1,6 +1,6 @@
 # Cumulative Phases 1–13 completion audit
 
-The approved compiler host deployment target is now iOS 17.0. The minimum OS for applications built by the compiler is a separate matter. The main branch and installed Nyxian compiler are untouched. Use a fresh source/build workspace and checkpoint chain.
+The approved compiler host deployment target is now iOS 17.0. The minimum OS for applications built by the compiler is a separate matter. This historical audit records the original phase tests. For new builds see the [current settings](README.md#start-a-build). Use a fresh source/build workspace and checkpoint chain.
 
 | Phase | Implemented | Remaining acceptance |
 |---|---|---|
@@ -24,7 +24,7 @@ Previous Phase 13 CI passed preflight and host SwiftPM mixed Swift/C/resource bu
 
 Upstream Swift 6.4.0 `DarwinPlatform` inherits the base `swiftpm_config` implementation which raises NotImplementedError; enabling the build-script SwiftPM option for an iPhoneOS cross host alone is not sufficient. The upstream SwiftPM manifest declares iOS 17, and uses local dependencies when SWIFTCI_USE_LOCAL_DEPS is set.
 
-Use workflow dispatch on the completion branch with `native_swiftpm=true`, `full_build=false`, a compatible Apple Silicon Xcode runner and Swift release 6.4.0. The job fetches reviewed compiler siblings, requires a matching host Swift version, resolves and checks the local sibling graph, then independently attempts PackageDescription, SwiftPMDataModel and SwiftPM library builds for arm64-apple-ios17.0. Native library outputs, modules, bundles and a report are uploaded separately. The host may contact the network during dependency resolution; this is not a network-isolated build.
+To reproduce this historical test, use the compiler workflow with `native_swiftpm=true`, `full_build=false`, a compatible Apple Silicon Xcode runner and Swift release 6.4.0. The job fetches reviewed compiler siblings, requires a matching host Swift version, resolves and checks the local sibling graph, then independently attempts PackageDescription, SwiftPMDataModel and SwiftPM library builds for arm64-apple-ios17.0. Native library outputs, modules, bundles and a report are uploaded separately. The host may contact the network during dependency resolution; this is not a network-isolated build.
 
 Native SwiftPM libraries are candidates only; their load commands, source provenance and architecture are checked, not the entire runtime dependency closure, module ABI or device loading. The selected host compiler version alone does not prove ABI equivalence to the newly built embedded Swift. Missing host version, source siblings or unsupported upstream APIs are explicit failures rather than reasons to silently downgrade the compiler.
 

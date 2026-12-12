@@ -11,7 +11,7 @@ The opt-in clangd profile stages the native executable. SourceKit is staged in l
 ## Acceptance order
 
 1. Run make preflight. Fixtures cover native tool recovery, driver aliases, rejecting missing or altered package entries, and optional service staging. They do not execute a compiler.
-2. Build the default Swift 6.4.0 / baseline / original-runtime / language-services-off profile on Apple Silicon macOS. Validate checkpoints and release restoration. Keep existing Nyxian toolchain untouched.
+2. Build the Actions profile (Swift 6.4.2, `apple-arm64`, upstream runtime floors and language services off) on Apple Silicon macOS. Validate checkpoints and release restoration. Keep existing Nyxian toolchain untouched.
 3. Verify the candidate archive and CoreCompilerSupportLibs; inspect dylib install names, rpaths, minimum OS versions and signed embedding. Import the user-supplied, version-compatible platform SDK separately; do not bundle or redistribute Xcode SDKs by default.
 4. Rebuild Nyxian against the exact candidate headers/libraries. On device, test C, C++, Objective-C, Objective-C++, Swift, bridging headers/module maps, incremental multi-file compilation, static/dynamic libraries and extensions. Verify archive tooling, Mach-O linking, SDK imports, invalid syntax diagnostics, IPA signing/export, launch and repeated compilation.
 5. Recompile Nyxian and existing Velora, launch both and verify existing behavior. Preserve the known-good toolchain for rollback.

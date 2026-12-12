@@ -18,3 +18,9 @@
 5. Confirm compiler binary versions and device compatibility, including previously reported ABI/linker regressions. No source upgrade is part of Phase 4.
 
 `make preflight` uses synthetic Mach-O and archive fixtures; it does not require Xcode or a compiler download. A failed static or host-link check blocks final artifact upload. Full device tests are not claimed by a green preflight.
+
+## Regression checks for measurement changes
+
+Run `make preflight` for the compiler workflow. Run `python3 Scripts/test-performance.py` separately with Python 3 and a C compiler. It tests exit codes, driver outputs when reports cannot be written, mismatched hosts and a synthetic device callback.
+
+With `measure_slices=false`, the workflow calls the driver directly. With measurement enabled, check the same actions and outputs. Confirm that checkpoint jobs preserve the tag and pin and that failed builds cannot produce a candidate. See [performance methodology](Docs/Performance.md).

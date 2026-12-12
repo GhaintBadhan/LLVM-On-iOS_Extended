@@ -21,3 +21,11 @@ This is a conservative static model, not a complete dyld simulator. It does not 
 2. Review all errors, warnings and integration findings. Check exact missing library provenance and licenses before staging additional files.
 3. Validate the Nyxian app's actual executable, embedded libraries, framework layout, rpaths, install names, signatures and deployment compatibility after packaging.
 4. On a real iPhone, test Swift and C-family compilation, linking, runtime startup, library loading, Nyxian self-build and Velora. Repeat with SourceKit and Clangd separately before combining experiments.
+
+## Compiler and runtime build settings
+
+- Preserve the original Mach-O linker patch, mandatory CMark archives and working-directory correction.
+- Exclude standalone bare-metal Mach-O builtins while retaining ordinary Darwin builtins and code-generation targets.
+- Make native Darwin runtime linking wait for the LTO plugin.
+- Validate all 14 previously unresolved CMark definitions before assembling the XCFramework.
+- The default runtime profile keeps upstream deployment floors. `MODERN_RUNTIME_TARGETS=true make all` enables experimental compiler-rt floors (macOS 11.0 and iOS 15.0 for the migrated settings), without changing the Swift compiler's iOS 17.0 host target. Use separate fresh source/build workspaces for each profile.

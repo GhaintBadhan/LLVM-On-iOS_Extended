@@ -1,26 +1,26 @@
-# Phase 3 — modular compiler build (experimental)
+# Resumable compiler builds
 
-The Swift build driver hook preserves the existing action order and compiler flags. It records completed host/product actions and replays the exact sequence. It does not independently build arbitrary components or promise that a single action fits a hosted runner. A soft interruption retries the interrupted action using retained Ninja state. Ordinary build failures are not successful checkpoints.
+The driver records completed actions in order. Interrupted actions can reuse Ninja objects. Failed actions remain pending. See the [current defaults](README.md#start-a-build) for a normal build.
 
-## Validation sequence
+## Test a manual handoff
 
-1. Run push preflight on the Phase 3 branch; it executes the migrated hook fixture tests.
-2. For manual dispatch, GitHub requires the workflow to exist on the default branch. After reviewing and merging the cumulative changes, select the branch/commit to build; do not switch revisions between slices.
-3. Enable full_build, leave checkpoint_tag blank, keep modern_runtime_targets false, set max_actions=1 and slice_minutes=180. Inspect the named completed action and draft release tag in the job summary.
-4. Dispatch the identical commit and runtime profile with the checkpoint_tag from step 3. Confirm NYXIAN REUSE logs and new action progress. If compatibility checks fail, do not force a restore.
-5. Only after successful real replay increase max_actions. A successful checkpoint job does not mean a complete compiler. A completed output still requires ABI, link and iOS tests.
+1. Run `make preflight` locally.
+2. In **Build or restore compiler toolchain**, keep `full_build=true` and `compiler_goal=full`. Start with blank tags and pins. Set `max_slices=1` and `max_actions=1` to inspect one driver action.
+3. Record the draft checkpoint tag, SHA-256 pin and completed action from the summary.
+4. Dispatch the identical revision and profiles with the recorded `checkpoint_tag` and `checkpoint_pin`. Check for `NYXIAN REUSE` followed by a new action.
+5. Restore `max_actions=1000` and `max_slices=5` for normal continuation. Leave `stop_after_action` blank unless targeting an exact driver key.
 
 ## Storage and limitations
 
-The isolated .compiler-workspace is archived with sources, nested Git metadata, generated outputs, symlinks, timestamps and Ninja databases. The outer checkout and credentials are excluded. Draft release assets are split and checksummed; restore rejects commit, path, runner image, tool version or runtime profile changes. Do not publish checkpoints before reviewing upstream redistribution terms; draft releases are not an installable toolchain. Size, storage, upload time and hosted runner image churn can prevent recovery. Only use checkpoints produced by the trusted workflow. Keep old checkpoints until a new one is validated.
+The split draft checkpoint retains sources, generated headers, host tools, objects, symlinks, timestamps and Ninja databases. Keep a known-good checkpoint until the next one restores successfully. Review redistribution terms before publication.
 
-This is adapted from Nyxian Extended's modular toolchain implementation. The actual Swift 6.4 driver and GitHub macOS checkpoint save/restore must still be tested. No changes are made to Nyxian Extended.
+Restore checks the producer commit, paths, tool versions, runner image and profiles. Even a documentation commit changes the revision. Resume older checkpoints on the original revision. The single historical migration in [checkpoint-release.sh](Scripts/checkpoint-release.sh) has additional pin and source checks.
 
 ## Automatic runner handoff
 
-In **Build or restore compiler toolchain**, enable full_build, leave component_tag blank and set max_slices to 3 for an initial chained run. Disable native_swiftpm and choose language_services = off for compiler-only work. Keep the same image and build settings throughout. Start fresh on the updated commit. Older checkpoints normally require their original commit.
+Use the [default compiler settings](README.md#start-a-build) for automatic continuation. Keep the same image and build settings throughout. The optional `measure_slices` setting controls reporting only.
 
-The default is 5. Choose 1 for manual continuation. Values 2–5 authorize up to that many sequential macOS compiler jobs, each with its own slice_minutes budget, queue time and workspace transfers. Extra jobs can incur charges. They start only after a successful checkpoint upload. The next job restores the previous draft by tag and checks the SHA-256 pin and environment before replay. Failures and completed builds stop the chain.
+The default for `max_slices` is 5. Choose 1 for manual continuation. Values 2–5 authorize up to that many sequential macOS compiler jobs, each with its own slice_minutes budget, queue time and workspace transfers. Extra jobs can incur charges. They start only after a successful checkpoint upload. The next job restores the previous draft by tag and checks the SHA-256 pin and environment before replay. Failures and completed builds stop the chain.
 
 The driver retains its dependency order. In chained mode the hook pauses before the next action after product:iphoneos-arm64:llvm (Swift 6.4.2) or impl:iphoneos-arm64-llvm-build, in addition to the configured stop_after_action (default impl:iphoneos-arm64-swift-build). These boundaries depend on the selected driver emitting those exact keys and a subsequent action. Time and action limits still apply. A slice can end inside a component. Interrupted compilation resumes from the retained Ninja workspace.
 
@@ -42,7 +42,7 @@ Use **Build or restore compiler toolchain** with full_build enabled, native_swif
 | staged | Compiler installation and staging before packaging |
 | full | Final packaging, assembly and verification |
 
-For a small first test choose core, then pass its checkpoint_tag and checkpoint_pin to pair. Continue from the pair checkpoint with full. Keep the same commit, source release, profiles and runner environment. Each next goal must still be ahead of the saved driver position. Use an earlier checkpoint for a different branch of work. Never merge independent Ninja directories. For the shortest full build, select full directly and use automatic slices to reduce workspace transfers.
+For a small first test choose core, then pass its checkpoint_tag and checkpoint_pin to pair. Continue from the pair checkpoint with full. Keep the same commit, source release, profiles and runner environment. Each next goal must still be ahead of the saved driver position. Use an earlier checkpoint for a different branch of work. Never merge independent Ninja directories. Select `full` directly to avoid manual component stops.
 
 Core, clang, lld and pair also export the named static archives with SHA-256 hashes as workflow artifacts. They are individual link inputs requiring matching headers and transitive libraries. The complete draft checkpoint carries those dependencies for continued compilation. The LLVM product stays pending until the full driver completes it. A staged checkpoint lets full build the ZIP and XCFramework concurrently without invoking the compiler.
 
