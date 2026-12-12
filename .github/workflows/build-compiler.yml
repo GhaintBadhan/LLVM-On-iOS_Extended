@@ -16,6 +16,10 @@ on:
         type: choice
         options: [full, cmark, core, clang, lld, pair, llvm, swift, staged]
         default: full
+      measure_slices:
+        description: 'Collect optional build metrics. Leave off for the original compiler invocation.'
+        type: boolean
+        default: false
       retry_build:
         description: 'Retry one failed compiler invocation per slice within its original time budget'
         type: boolean
@@ -309,7 +313,11 @@ jobs:
           ) &
           heartbeat=$!
           trap 'kill "$heartbeat" 2>/dev/null || true' EXIT
-          python3 Scripts/measure-build.py slice-metrics.json .compiler-workspace python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
+          if [[ "${{ inputs.measure_slices }}" == true ]]; then
+            python3 Scripts/measure-build.py slice-metrics.json .compiler-workspace python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
+          else
+            python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
+          fi
       - name: Save intermediate compiler checkpoint
         id: save
         if: ${{ steps.compiler.outputs.result == 'checkpoint' || steps.compiler.outputs.result == 'ready' }}

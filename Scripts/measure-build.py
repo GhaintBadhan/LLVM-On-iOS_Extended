@@ -11,7 +11,7 @@ import time
 
 
 def sample(pid):
-    rows = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True)
+    rows = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True, timeout=3)
     children = {}
     rss = {}
     for row in rows.splitlines():
@@ -45,7 +45,13 @@ def main():
         for name, cmd in {"xcode": ["xcodebuild", "-version"], "sdk": ["xcrun", "--sdk", "iphoneos", "--show-sdk-version"],
                           "memory": ["sysctl", "-n", "hw.memsize"], "cpu": ["sysctl", "-n", "machdep.cpu.brand_string"]}.items():
             report[name] = subprocess.getoutput(" ".join(cmd))
-    start_free = shutil.disk_usage(root).free
+    def free_space():
+        try:
+            return shutil.disk_usage(root).free
+        except OSError:
+            report["sample_error"] = True
+            return 0
+    start_free = free_space()
     low = start_free
     peak = None
     started = time.monotonic()
@@ -60,10 +66,10 @@ def main():
         before = cpu()
         try:
             peak = max(peak or 0, sample(proc.pid))
-        except (OSError, ValueError, subprocess.CalledProcessError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             report["sample_error"] = True
         sampler += cpu() - before
-        low = min(low, shutil.disk_usage(root).free)
+        low = min(low, free_space())
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
@@ -71,18 +77,26 @@ def main():
     elapsed = time.monotonic() - started
     report.update(wall_seconds=elapsed, child_cpu_seconds=max(0, cpu()-initial-sampler),
                   sampled_tree_rss_bytes=peak, exit_code=proc.returncode,
-                  sampled_free_space_drop_bytes=start_free-min(low, shutil.disk_usage(root).free))
+                  sampled_free_space_drop_bytes=start_free-min(low, free_space()))
     for key, folder in (("workspace", root), ("framework", root / "LLVM.xcframework")):
         if folder.exists():
-            size = subprocess.run(["du", "-sk", str(folder)], capture_output=True, text=True)
-            if not size.returncode:
+            try:
+                size = subprocess.run(["du", "-sk", str(folder)], capture_output=True,
+                                      text=True, timeout=60, check=True)
                 report[key + "_allocated_bytes"] = int(size.stdout.split()[0])*1024
-    args.report.write_text(json.dumps(report, indent=2) + "\n")
-    print("Build measurements", json.dumps(report), flush=True)
-    if os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-            print(f"Measured command took {elapsed:.1f} s. Exit code {proc.returncode}. "
-                  f"Sampled process tree RSS high of {peak} bytes. See {args.report.name} for details.", file=f)
+            except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+                report["sample_error"] = True
+    try:
+        args.report.write_text(json.dumps(report, indent=2) + "\n")
+    except OSError as exc:
+        print(f"::warning::Cannot save optional build measurements: {exc}")
+    try:
+        if os.getenv("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                print(f"Measured command took {elapsed:.1f} s. Exit code {proc.returncode}. "
+                      f"Sampled process tree RSS high of {peak} bytes. See {args.report.name} for details.", file=f)
+    except OSError as exc:
+        print(f"::warning::Cannot append optional measurement summary: {exc}")
     raise SystemExit(proc.returncode if proc.returncode >= 0 else 128-proc.returncode)
 
 

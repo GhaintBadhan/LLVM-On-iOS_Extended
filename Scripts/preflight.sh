@@ -37,7 +37,6 @@ grep -Fq -- '-DBUILTINS_arm64-apple-darwin_COMPILER_RT_FORCE_BUILD_BAREMETAL_MAC
 bash -n Scripts/checkpoint-release.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/checkpoint-driver.py test
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-component-build.py
-PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-performance.py
 bash -n Scripts/host-link-probe.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test-verification.py
 bash -n Scripts/toolchain-release.sh

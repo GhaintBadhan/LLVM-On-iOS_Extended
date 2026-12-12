@@ -14,6 +14,16 @@ with tempfile.TemporaryDirectory() as d:
     for folder in (a, b):
         folder.mkdir()
         (folder/"result.txt").write_text("complete")
+    for result, code in (("complete", 0), ("ready", 0), ("checkpoint", 0), ("failed", 7)):
+        output = root / "step-output"
+        command = [sys.executable, "-c", "import os,sys; open(os.environ['GITHUB_OUTPUT'],'w').write(sys.argv[1]); sys.exit(int(sys.argv[2]))",
+                   result, str(code)]
+        for metrics, summary in ((root, root/"summary"), (root/"report", root)):
+            output.unlink(missing_ok=True)
+            proc = subprocess.run([sys.executable, str(scripts/"measure-build.py"), str(metrics), d, *command],
+                                  env=dict(os.environ, GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output)),
+                                  capture_output=True, text=True)
+            assert proc.returncode == code and output.read_text() == result and "::warning::" in proc.stdout
     for code in (7, 0):
         process = subprocess.run([sys.executable, str(scripts/"measure-build.py"), str(root/"test.json"),
                                   d, sys.executable, "-c", f"import time; time.sleep(.1); exit({code})"],

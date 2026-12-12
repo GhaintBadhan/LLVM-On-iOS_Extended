@@ -10,7 +10,15 @@ on:
 permissions:
   contents: read
 jobs:
+  instrumentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 Scripts/test-performance.py
   measure:
+    needs: instrumentation
     strategy:
       fail-fast: false
       matrix:
