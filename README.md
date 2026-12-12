@@ -19,7 +19,7 @@ make all
 make verify-swift-toolchain
 ```
 
-Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to a full build with one bounded compiler job. For automatic continuation see [runner handoff](MODULAR-BUILD.md#automatic-runner-handoff). See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
+Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to a full Swift 6.4.2 ARM64 release build with up to five sequential compiler jobs, one retry per job within its time budget, and component backups. Native SwiftPM, SourceKit and clangd are opt-in. For automatic continuation see [runner handoff](MODULAR-BUILD.md#automatic-runner-handoff). See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
 
 ## Generated deliverables
 
@@ -55,7 +55,7 @@ Completed builds that pass Phase 4 gates create uniquely named draft GitHub rele
 
 ## Phase 8: coordinated compiler upgrades
 
-The default remains Swift 6.4.0. The optional `swift_release=swift-6.4.3-RELEASE` selects the reviewed Swift and matching Swift LLVM fork revisions (both report LLVM 21.1.6). The workflow pins and verifies both source commits and rejects incompatible checkpoint versions. Other sibling revisions are recorded in the final release manifest. See [COMPILER-UPGRADES.md](COMPILER-UPGRADES.md).
+Local make defaults to Swift 6.4.0. GitHub Actions defaults to Swift 6.4.2. The optional `swift_release=swift-6.4.3-RELEASE` selects the reviewed Swift and matching Swift LLVM fork revisions (both report LLVM 21.1.6). The workflow pins and verifies both source commits and rejects incompatible checkpoint versions. Other sibling revisions are recorded in the final release manifest. See [COMPILER-UPGRADES.md](COMPILER-UPGRADES.md).
 
 ## Phase 9: experimental language service builds
 
