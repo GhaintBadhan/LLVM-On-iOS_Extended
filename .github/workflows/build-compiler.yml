@@ -8,9 +8,14 @@ on:
         options: [xcode-27, macos-26, xcode-27-xlarge]
         default: xcode-27
       full_build:
-        description: 'Run one bounded compiler slice (checkpoint or complete)'
+        description: 'Build compiler with bounded checkpoint slices'
         type: boolean
         default: true
+      max_slices:
+        description: 'Maximum sequential macOS jobs. Above 1 also protects the iOS LLVM build boundary.'
+        type: choice
+        options: ['1', '2', '3', '4', '5']
+        default: '1'
       native_swiftpm:
         description: 'Separate experimental iOS SwiftPM libraries; disable when resuming compiler-only checkpoints'
         type: boolean
@@ -186,9 +191,12 @@ jobs:
     needs: preflight
     runs-on: ${{ inputs.runner_image }}
     timeout-minutes: 350
-    permissions:
+    outputs: &slice_outputs
+      tag: ${{ steps.save.outputs.tag }}
+      pin: ${{ steps.save.outputs.pin }}
+    permissions: &slice_permissions
       contents: write
-    env:
+    env: &slice_env
       RUNNER_IMAGE: ${{ inputs.runner_image }}
       LLVM_BACKEND_PROFILE: ${{ inputs.backend_profile }}
       LLVM_OPTIMIZATION_PROFILE: ${{ inputs.optimization_profile || 'release' }}
@@ -200,11 +208,30 @@ jobs:
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
       SLICE_MINUTES: ${{ inputs.slice_minutes }}
       MAX_ACTIONS: ${{ inputs.max_actions }}
-    steps:
+    steps: &slice_steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Select compiler checkpoint
+        shell: bash
+        env:
+          PREVIOUS_TAG: ${{ join(needs.*.outputs.tag, '') }}
+          PREVIOUS_PIN: ${{ join(needs.*.outputs.pin, '') }}
+          SLICE_JOB: ${{ github.job }}
+          SLICE_COUNT: ${{ inputs.max_slices }}
+        run: |
+          set -euo pipefail
+          if [[ "$SLICE_JOB" != build-llvm ]]; then
+            [[ "$PREVIOUS_TAG" =~ ^checkpoint-[0-9]+-[0-9]+-slice[2-5]$ || "$PREVIOUS_TAG" =~ ^checkpoint-[0-9]+-[0-9]+$ ]]
+            [[ "$PREVIOUS_PIN" =~ ^[0-9a-f]{64}$ ]]
+            echo "CHECKPOINT_TAG=$PREVIOUS_TAG" >> "$GITHUB_ENV"
+            echo "CHECKPOINT_PIN=$PREVIOUS_PIN" >> "$GITHUB_ENV"
+            echo "CHECKPOINT_SUFFIX=-$SLICE_JOB" >> "$GITHUB_ENV"
+          fi
+          if [[ "$SLICE_COUNT" != 1 ]]; then
+            echo "NYXIAN_PROTECT_LLVM=1" >> "$GITHUB_ENV"
+          fi
       - name: Check host and slice inputs
         shell: bash
         run: |
@@ -235,12 +262,12 @@ jobs:
           python3 --version
           echo "SLICE_START=$(date +%s)" >> "$GITHUB_ENV"
       - name: Restore previous checkpoint
-        if: ${{ inputs.checkpoint_tag != '' }}
+        if: ${{ env.CHECKPOINT_TAG != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash Scripts/checkpoint-release.sh restore
       - name: Fetch sources into isolated workspace
-        if: ${{ inputs.checkpoint_tag == '' }}
+        if: ${{ env.CHECKPOINT_TAG == '' }}
         env:
           SOURCE_FETCH_TOKEN: ${{ github.token }}
         shell: bash
@@ -273,6 +300,7 @@ jobs:
           trap 'kill "$heartbeat" 2>/dev/null || true' EXIT
           python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
       - name: Save intermediate compiler checkpoint
+        id: save
         if: ${{ steps.compiler.outputs.result == 'checkpoint' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -318,7 +346,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: compiler-build-logs
+          name: compiler-build-logs-${{ github.job }}-${{ github.run_attempt }}
           path: |
             compiler-source.log
             compiler-build.log
@@ -335,3 +363,39 @@ jobs:
             verification-report.json
             release-manifest.json
           if-no-files-found: error
+  slice2:
+    needs: build-llvm
+    if: ${{ success() && fromJSON(inputs.max_slices) >= 2 && needs.build-llvm.outputs.tag != '' }}
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 350
+    outputs: *slice_outputs
+    permissions: *slice_permissions
+    env: *slice_env
+    steps: *slice_steps
+  slice3:
+    needs: slice2
+    if: ${{ success() && fromJSON(inputs.max_slices) >= 3 && needs.slice2.outputs.tag != '' }}
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 350
+    outputs: *slice_outputs
+    permissions: *slice_permissions
+    env: *slice_env
+    steps: *slice_steps
+  slice4:
+    needs: slice3
+    if: ${{ success() && fromJSON(inputs.max_slices) >= 4 && needs.slice3.outputs.tag != '' }}
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 350
+    outputs: *slice_outputs
+    permissions: *slice_permissions
+    env: *slice_env
+    steps: *slice_steps
+  slice5:
+    needs: slice4
+    if: ${{ success() && fromJSON(inputs.max_slices) >= 5 && needs.slice4.outputs.tag != '' }}
+    runs-on: ${{ inputs.runner_image }}
+    timeout-minutes: 350
+    outputs: *slice_outputs
+    permissions: *slice_permissions
+    env: *slice_env
+    steps: *slice_steps

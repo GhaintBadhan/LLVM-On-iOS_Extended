@@ -15,3 +15,13 @@ The Swift build driver hook preserves the existing action order and compiler fla
 The isolated .compiler-workspace is archived with sources, nested Git metadata, generated outputs, symlinks, timestamps and Ninja databases. The outer checkout and credentials are excluded. Draft release assets are split and checksummed; restore rejects commit, path, runner image, tool version or runtime profile changes. Do not publish checkpoints before reviewing upstream redistribution terms; draft releases are not an installable toolchain. Size, storage, upload time and hosted runner image churn can prevent recovery. Only use checkpoints produced by the trusted workflow. Keep old checkpoints until a new one is validated.
 
 This is adapted from Nyxian Extended's modular toolchain implementation. The actual Swift 6.4 driver and GitHub macOS checkpoint save/restore must still be tested. No changes are made to Nyxian Extended.
+
+## Automatic runner handoff
+
+In **Build or restore compiler toolchain**, enable full_build, leave component_tag blank and set max_slices to 3 for an initial chained run. Disable native_swiftpm and choose language_services = off for compiler-only work. Keep the same image and build settings throughout. Start fresh on the updated commit. Older checkpoints normally require their original commit.
+
+The default of 1 keeps manual continuation. Values 2–5 authorize up to that many sequential macOS compiler jobs, each with its own slice_minutes budget, queue time and workspace transfers. Extra jobs can incur charges. They start only after a successful checkpoint upload. The next job restores the previous draft by tag and checks the SHA-256 pin and environment before replay. Failures and completed builds stop the chain.
+
+The driver retains its dependency order. In chained mode the hook pauses before the next action after impl:iphoneos-arm64-llvm-build, in addition to the configured stop_after_action (default impl:iphoneos-arm64-swift-build). These boundaries depend on the selected driver emitting those exact keys and a subsequent action. Time and action limits still apply. A slice can end inside a component. Interrupted compilation resumes from the retained Ninja workspace.
+
+If the last summary shows CHECKPOINT ONLY, use that tag and pin in a new dispatch on the same revision with matching settings. A green checkpoint job alone does not verify a compiler. Check the final verification report and run device tests before deployment.

@@ -63,7 +63,7 @@ save)
     shasum -a 256 -c SHA256SUMS
   )
   echo "Checkpoint hashes verified; uploading draft release assets."
-  tag="checkpoint-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+  tag="checkpoint-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT${CHECKPOINT_SUFFIX:-}"
   gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
     --title "LLVM intermediate checkpoint $tag" \
     --notes "Intermediate compiler workspace. Not an installable toolchain. Keep draft pending redistribution review." \
@@ -86,10 +86,12 @@ save)
     printf '\nCheckpoint SHA256SUMS pin: \x60%s\x60\n' "$(shasum -a 256 "$dir/SHA256SUMS" | awk '{print $1}')"
     printf '\nAsset sizes checked; restore verifies SHA-256 and environment.\n'
   } >> "$GITHUB_STEP_SUMMARY"
+  pin="$(shasum -a 256 "$dir/SHA256SUMS" | awk '{print $1}')"
+  printf 'tag=%s\npin=%s\n' "$tag" "$pin" >> "$GITHUB_OUTPUT"
   ;;
 restore)
   tag="$CHECKPOINT_TAG"
-  [[ "$tag" =~ ^checkpoint-[0-9]+-[0-9]+$ ]] || { echo "Invalid checkpoint tag"; exit 1; }
+  [[ "$tag" =~ ^checkpoint-[0-9]+-[0-9]+(-slice[2-5])?$ ]] || { echo "Invalid checkpoint tag"; exit 1; }
   test ! -e "$root"
   id="$(release_id "$tag")"
   [[ "$id" =~ ^[0-9]+$ ]]

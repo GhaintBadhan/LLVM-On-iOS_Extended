@@ -19,7 +19,7 @@ make all
 make verify-swift-toolchain
 ```
 
-Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to preflight; select full_build to start one bounded compiler slice. See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
+Preflight runs without downloading the compiler or requiring an SDK. A full build is expensive and may exceed the GitHub-hosted runner limit. The manual workflow defaults to a full build with one bounded compiler job. For automatic continuation see [runner handoff](MODULAR-BUILD.md#automatic-runner-handoff). See [modular build instructions](MODULAR-BUILD.md). Completed builds create durable draft toolchain candidates; see [release and restore instructions](RELEASES.md).
 
 ## Generated deliverables
 

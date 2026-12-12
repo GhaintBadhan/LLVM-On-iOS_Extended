@@ -120,6 +120,9 @@ class Fake:
         self.execute_product_build_steps(Product, 'macosx-arm64')
         self._execute_action(os.environ.get('TEST_FIRST','macosx-arm64-llvm-build'))
         self._execute_action('iphoneos-arm64-llvm-build')
+        if os.environ.get('TEST_CHAIN'):
+            self._execute_action('iphoneos-arm64-swift-build')
+            self._execute_action('package')
     @impl_action
     def _execute_action(self, action_name):
         if os.environ.get('TEST_FAIL') == action_name:
@@ -166,6 +169,17 @@ Fake().execute()
         status.unlink()
         call(0, NYXIAN_CHECKPOINT_MAX_ACTIONS="10", NYXIAN_STOP_AFTER_ACTION="impl:macosx-arm64-llvm-build")
         assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build", "iphoneos-arm64-llvm-build"]
+        ledger.unlink()
+        log.unlink()
+        chain = dict(TEST_CHAIN="1", NYXIAN_PROTECT_LLVM="1", NYXIAN_CHECKPOINT_MAX_ACTIONS="100",
+                     NYXIAN_STOP_AFTER_ACTION="impl:iphoneos-arm64-swift-build")
+        for component in ("llvm", "swift"):
+            call(75, **chain)
+            assert json.loads(status.read_text())["last_completed_action"] == f"impl:iphoneos-arm64-{component}-build"
+            status.unlink()
+        call(0, **chain)
+        assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build",
+            "iphoneos-arm64-llvm-build", "iphoneos-arm64-swift-build", "package"]
         # Check the source transformation, its idempotence and syntax.
         fake = root / "swift/utils/swift_build_support/swift_build_support/build_script_invocation.py"
         fake.parent.mkdir(parents=True)

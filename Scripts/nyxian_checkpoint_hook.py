@@ -66,8 +66,11 @@ def _perform(key, fn, *args, **kwargs):
         _cursor += 1
         return None
     stop = os.environ.get("NYXIAN_STOP_AFTER_ACTION", "")
+    boundaries = {stop} if stop else set()
+    if os.environ.get("NYXIAN_PROTECT_LLVM") == "1":
+        boundaries.add("impl:iphoneos-arm64-llvm-build")
     # Only stop after a newly completed exact action; never skip prerequisites.
-    if _new >= int(os.environ["NYXIAN_CHECKPOINT_MAX_ACTIONS"]) or (stop and _new > 0 and data[-1] == stop):
+    if _new >= int(os.environ["NYXIAN_CHECKPOINT_MAX_ACTIONS"]) or (_new > 0 and data[-1] in boundaries):
         _write(os.environ["NYXIAN_CHECKPOINT_STATUS"],
                {"reason": "completed-action-boundary", "next_action": key,
                 "last_completed_action": data[-1] if data else None,
