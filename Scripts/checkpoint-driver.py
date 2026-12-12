@@ -119,7 +119,10 @@ class Fake:
     def execute(self):
         self.execute_product_build_steps(Product, 'macosx-arm64')
         self._execute_action(os.environ.get('TEST_FIRST','macosx-arm64-llvm-build'))
-        self._execute_action('iphoneos-arm64-llvm-build')
+        if os.environ.get('TEST_PRODUCT_LLVM'):
+            self.execute_product_build_steps(SimpleNamespace(product_name=lambda: 'llvm'), 'iphoneos-arm64')
+        else:
+            self._execute_action('iphoneos-arm64-llvm-build')
         if os.environ.get('TEST_CHAIN'):
             self._execute_action('iphoneos-arm64-swift-build')
             self._execute_action('package')
@@ -130,7 +133,7 @@ class Fake:
         with open(os.environ['TEST_LOG'], 'a') as f: f.write(action_name+'\\n')
     @product_action
     def execute_product_build_steps(self, product_class, host_target):
-        with open(os.environ['TEST_LOG'], 'a') as f: f.write('cmark\\n')
+        with open(os.environ['TEST_LOG'], 'a') as f: f.write(product_class.product_name() + '\\n')
 Fake().execute()
 """
     with tempfile.TemporaryDirectory() as td:
@@ -180,6 +183,16 @@ Fake().execute()
         call(0, **chain)
         assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build",
             "iphoneos-arm64-llvm-build", "iphoneos-arm64-swift-build", "package"]
+        ledger.unlink()
+        log.unlink()
+        chain["TEST_PRODUCT_LLVM"] = "1"
+        for key in ("product:iphoneos-arm64:llvm", "impl:iphoneos-arm64-swift-build"):
+            call(75, **chain)
+            assert json.loads(status.read_text())["last_completed_action"] == key
+            status.unlink()
+        call(0, **chain)
+        assert log.read_text().splitlines() == ["cmark", "macosx-arm64-llvm-build", "llvm",
+                                                "iphoneos-arm64-swift-build", "package"]
         # Check the source transformation, its idempotence and syntax.
         fake = root / "swift/utils/swift_build_support/swift_build_support/build_script_invocation.py"
         fake.parent.mkdir(parents=True)

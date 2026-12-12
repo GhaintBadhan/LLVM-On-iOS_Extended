@@ -68,7 +68,8 @@ def _perform(key, fn, *args, **kwargs):
     stop = os.environ.get("NYXIAN_STOP_AFTER_ACTION", "")
     boundaries = {stop} if stop else set()
     if os.environ.get("NYXIAN_PROTECT_LLVM") == "1":
-        boundaries.add("impl:iphoneos-arm64-llvm-build")
+        # Swift 6.4.2 routes LLVM through execute_product_build_steps.
+        boundaries.update({"product:iphoneos-arm64:llvm", "impl:iphoneos-arm64-llvm-build"})
     # Only stop after a newly completed exact action; never skip prerequisites.
     if _new >= int(os.environ["NYXIAN_CHECKPOINT_MAX_ACTIONS"]) or (_new > 0 and data[-1] in boundaries):
         _write(os.environ["NYXIAN_CHECKPOINT_STATUS"],
