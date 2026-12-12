@@ -1,0 +1,10 @@
+name: "Recover V8.5 PackageDescription inputs"
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo retired

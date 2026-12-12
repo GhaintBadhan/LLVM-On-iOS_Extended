@@ -1,0 +1,10 @@
+name: "V8.6 pinned SwiftPM source capture"
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo retired

@@ -1,0 +1,10 @@
+name: "V8.5 R2 - Package native manifest gate"
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo retired
