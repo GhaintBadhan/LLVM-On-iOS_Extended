@@ -106,3 +106,5 @@ With blank `stop_after_action`, the workflow protects the next newly completed n
 ## Next milestones
 
 Validate real checkpoint and release restore, benchmark both backend profiles, integrate only a validated candidate into Nyxian Extended, and complete ABI/device and licensing review before production publication.
+
+For individual LLVM, Clang, LLD and Swift build goals see [Building selected components](MODULAR-BUILD.md#building-selected-components).

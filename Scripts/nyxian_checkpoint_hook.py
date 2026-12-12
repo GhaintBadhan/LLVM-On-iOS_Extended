@@ -101,3 +101,27 @@ def product_action(fn):
         key = "product:%s:%s" % (host_target, product_class.product_name())
         return _perform(key, fn, self, product_class, host_target)
     return wrapped
+
+
+def component_targets(product, command):
+    """Run requested targets inside the configured LLVM graph, before 'all'."""
+    import subprocess
+    goal = os.environ.get("COMPILER_GOAL", "full")
+    if goal not in ("core", "clang", "lld", "pair"):
+        return
+    build = Path(product.build_dir)
+    if build.name != "llvm-iphoneos-arm64":
+        return
+    if product.args.cmake_generator != "Ninja" or not (build / "build.ninja").is_file():
+        raise RuntimeError("Component targets require the configured iOS Ninja graph")
+    targets = {"core": ["LLVMCore", "LLVMAArch64CodeGen"],
+               "clang": ["clangFrontend"], "lld": ["lldMachO"],
+               "pair": ["clangFrontend", "lldMachO"]}[goal]
+    # Ninja owns parallelism, generated headers and shared dependency locking.
+    subprocess.run(command + targets, check=True)
+    _, actions = _ledger()
+    _write(os.environ["NYXIAN_CHECKPOINT_STATUS"],
+           {"reason": "component-ready", "component": goal, "targets": targets,
+            "completed_actions": len(actions)})
+    # Leave the enclosing LLVM action uncommitted until its full install runs.
+    raise Pause()

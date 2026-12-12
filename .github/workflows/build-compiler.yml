@@ -11,6 +11,15 @@ on:
         description: 'Build compiler with bounded checkpoint slices'
         type: boolean
         default: true
+      compiler_goal:
+        description: 'Full toolchain or reusable iOS component checkpoint. Pair builds Clang frontend and Mach-O LLD together.'
+        type: choice
+        options: [full, cmark, core, clang, lld, pair, llvm, swift, staged]
+        default: full
+      retry_build:
+        description: 'Retry one failed compiler invocation per slice within its original time budget'
+        type: boolean
+        default: false
       max_slices:
         description: 'Maximum sequential macOS jobs. Above 1 also protects the iOS LLVM build boundary.'
         type: choice
@@ -192,7 +201,7 @@ jobs:
     runs-on: ${{ inputs.runner_image }}
     timeout-minutes: 350
     outputs: &slice_outputs
-      tag: ${{ steps.save.outputs.tag }}
+      tag: ${{ steps.compiler.outputs.result == 'checkpoint' && steps.save.outputs.tag || '' }}
       pin: ${{ steps.save.outputs.pin }}
     permissions: &slice_permissions
       contents: write
@@ -207,6 +216,8 @@ jobs:
       NYXIAN_STOP_AFTER_ACTION: ${{ inputs.stop_after_action || 'impl:iphoneos-arm64-swift-build' }}
       CHECKPOINT_TAG: ${{ inputs.checkpoint_tag }}
       SLICE_MINUTES: ${{ inputs.slice_minutes }}
+      COMPILER_GOAL: ${{ inputs.compiler_goal || 'full' }}
+      RETRY_BUILD: ${{ inputs.retry_build }}
       MAX_ACTIONS: ${{ inputs.max_actions }}
     steps: &slice_steps
       - uses: actions/checkout@v4
@@ -301,10 +312,22 @@ jobs:
           python3 Scripts/checkpoint-driver.py run --root .compiler-workspace --status "$RUNNER_TEMP/checkpoint-status.json" --minutes "$budget" --max-actions "$MAX_ACTIONS" 2>&1 | tee compiler-build.log
       - name: Save intermediate compiler checkpoint
         id: save
-        if: ${{ steps.compiler.outputs.result == 'checkpoint' }}
+        if: ${{ steps.compiler.outputs.result == 'checkpoint' || steps.compiler.outputs.result == 'ready' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash Scripts/checkpoint-release.sh save
+      - name: Export selected static archives
+        id: archives
+        if: ${{ steps.compiler.outputs.result == 'ready' }}
+        run: |
+          python3 Scripts/export-targets.py .compiler-workspace "$RUNNER_TEMP/checkpoint-status.json" selected-archives
+          if test -d selected-archives; then echo 'present=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ steps.archives.outputs.present == 'true' }}
+        with:
+          name: ios-${{ inputs.compiler_goal }}-${{ github.job }}-${{ github.run_attempt }}
+          path: selected-archives/
+          if-no-files-found: error
       - name: Validate and package completed compiler
         if: ${{ steps.compiler.outputs.result == 'complete' }}
         shell: bash

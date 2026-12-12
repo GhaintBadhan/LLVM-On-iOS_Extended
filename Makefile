@@ -105,3 +105,7 @@ clean-artifacts:
 
 clean: clean-artifacts
 	$(call log_info,generated deliverables removed; source checkouts and build intermediates retained)
+
+.PHONY: framework-existing
+framework-existing: prepare-assembly-headers
+	$(MAKE) assemble-existing

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import math
 
 HERE = Path(__file__).resolve().parent
 PATCHES = {
@@ -51,18 +52,53 @@ def group_alive(pid):
         return False
 
 
-def run(root, status, minutes, max_actions):
+def install_targets(root):
+    path = root / "swift/utils/swift_build_support/swift_build_support/products/cmake_product.py"
+    src = path.read_text()
+    anchor = '            cmake_opts = [self.build_dir, "--config", build_type]\n'
+    patch = anchor + """            if is_llvm:
+                from ..nyxian_checkpoint_hook import component_targets
+                component_targets(self, ["env"] + cmake_build + cmake_opts + ["--"] + build_args + _cmake.build_args())
+"""
+    if src.count(anchor) != 1:
+        raise RuntimeError("Unsupported CMake driver layout for component build")
+    if patch not in src:
+        src = src.replace(anchor, patch)
+        compile(src, str(path), "exec")
+        path.write_text(src)
+
+
+class BuildFailure(RuntimeError):
+    pass
+
+
+def attempt(root, status, seconds, max_actions):
     install(root)
     ledger = root / ".nyxian-checkpoint/actions.json"
     status.unlink(missing_ok=True)
     env = dict(os.environ, NYXIAN_CHECKPOINT_LEDGER=str(ledger),
                NYXIAN_CHECKPOINT_STATUS=str(status),
                NYXIAN_CHECKPOINT_MAX_ACTIONS=str(max_actions))
-    process = subprocess.Popen(["make", "-o", "swift", "LLVM.xcframework"],
+    goal = env.get("COMPILER_GOAL", "full")
+    if goal in ("core", "clang", "lld", "pair"):
+        install_targets(root)
+    if goal in ("llvm", "swift", "cmark"):
+        env["NYXIAN_STOP_AFTER_ACTION"] = {
+            "llvm": "product:iphoneos-arm64:llvm",
+            "swift": "impl:iphoneos-arm64-swift-build",
+            "cmark": "product:iphoneos-arm64:cmark"}[goal]
+    command = ["make", "-o", "swift"]
+    if goal == "staged":
+        command.append(".SwiftToolchain-iphoneos")
+    elif (root / ".SwiftToolchain-iphoneos").is_file() and goal == "full":
+        command.extend(["-j2", "package-existing", "framework-existing"])
+    else:
+        command.append("LLVM.xcframework")
+    process = subprocess.Popen(command,
                                cwd=root, env=env, start_new_session=True)
     interrupted = False
     try:
-        code = process.wait(timeout=minutes * 60)
+        code = process.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
         print("NYXIAN: soft deadline reached; interrupting compiler group", flush=True)
         interrupted = True
@@ -85,6 +121,11 @@ def run(root, status, minutes, max_actions):
         os.killpg(process.pid, signal.SIGKILL)
         raise RuntimeError("Compiler subprocesses still active; refusing checkpoint")
     if code == 0 and not status.exists():
+        if goal == "staged" and (root / ".SwiftToolchain-iphoneos").is_file():
+            status.write_text(json.dumps({"reason": "component-ready", "component": goal}))
+            return "ready"
+        if goal != "full":
+            raise RuntimeError("Requested component boundary was not reached")
         print("NYXIAN: toolchain build completed", flush=True)
         return "complete"
     if interrupted:
@@ -96,10 +137,27 @@ def run(root, status, minutes, max_actions):
         return "checkpoint"
     if status.exists():
         data = json.loads(status.read_text())
+        if (data.get("reason") == "component-ready" and data.get("component") == goal
+                and goal in ("core", "clang", "lld", "pair") and code != 0):
+            return "ready"
         if (data.get("reason") == "completed-action-boundary" and code != 0
                 and ledger.exists() and data.get("completed_actions") == len(json.loads(ledger.read_text()))):
+            if goal in ("llvm", "swift", "cmark") and data["last_completed_action"] == env["NYXIAN_STOP_AFTER_ACTION"]:
+                return "ready"
             return "checkpoint"
-    raise RuntimeError("Compiler failed with exit code %d; not a checkpoint" % code)
+    raise BuildFailure("Compiler failed with exit code %d; not a checkpoint" % code)
+
+
+def run(root, status, minutes, max_actions):
+    deadline = time.monotonic() + minutes * 60
+    try:
+        return attempt(root, status, minutes * 60, max_actions)
+    except BuildFailure:
+        left = math.floor(deadline - time.monotonic())
+        if os.environ.get("RETRY_BUILD") != "true" or left < 60:
+            raise
+        print("::warning::Retrying failed build once using existing Ninja state", flush=True)
+        return attempt(root, status, left, max_actions)
 
 
 def test():
