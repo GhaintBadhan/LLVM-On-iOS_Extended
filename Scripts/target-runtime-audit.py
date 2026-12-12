@@ -88,7 +88,7 @@ def link_probes(root, build):
         ("coverage", ["-O0","-fprofile-instr-generate","-fcoverage-mapping"], "libclang_rt.profile_ios.a",
          "volatile int a=2;\nint main(void){return a==2?0:1;}\n"),
         ("address_sanitizer", ["-O0","-fsanitize=address"], "libclang_rt.asan_ios_dynamic.dylib",
-         "volatile int index=1;\nint main(void){volatile int a[3]={1,2,3};return a[index]!=2;}\n"),
+         "volatile int testIndex=1;\nint main(void){volatile int a[3]={1,2,3};return a[testIndex]!=2;}\n"),
         ("undefined_behavior_sanitizer", ["-O0","-fsanitize=undefined"], "libclang_rt.ubsan_ios_dynamic.dylib",
          "volatile int a=40,b=2;\nint main(void){return a+b!=42;}\n"),
     ]

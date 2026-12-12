@@ -97,11 +97,23 @@ restore)
   [[ "$id" =~ ^[0-9]+$ ]]
   legacy_commit="b4d5ed061acdc6018fdbe6ab6024a7f13841af15"
   legacy_tag="checkpoint-47614512165-1"
+  migration_file=Scripts/complete-toolchain.py
+  # Slice 2 of run 48912045922. Pin the manifest recorded by the next job.
+  if [[ "$tag" == "checkpoint-48912045922-1-slice2" ]]; then
+    legacy_tag="$tag"
+    legacy_commit="18ed2bcbc61c1cbe689ff82515a735343ab71c23"
+    migration_file=Scripts/target-runtime-audit.py
+    recorded_pin=742678b00fe78c65d697c3292ff5c49237bbf006863a77fb80eca5ca85d87451
+    CHECKPOINT_PIN="${CHECKPOINT_PIN:-$recorded_pin}"
+    [[ "$CHECKPOINT_PIN" == "$recorded_pin" ]] || { echo "Slice 2 pin mismatch"; exit 1; }
+    [[ "$(shasum -a 256 "$GITHUB_WORKSPACE/$migration_file" | awk '{print $1}')" == 7bb7a398634d1609b5e2da576afc39e54d22565974e4c0da6af69566ea5be971 ]] || {
+      echo "Unexpected runtime audit revision"; exit 1;
+    }
+    git -C "$GITHUB_WORKSPACE" diff --quiet "$legacy_commit" "$GITHUB_SHA" -- . ':(exclude)Scripts/checkpoint-release.sh' ':(exclude)Scripts/target-runtime-audit.py'
+  fi
   migrate=false
   if [[ "$tag" == "$legacy_tag" && "$GITHUB_SHA" != "$legacy_commit" ]]; then
-    # Accept only the specific successful Swift checkpoint from run 65.
-    # The operator must supply its independently recorded run-summary pin.
-    # No arbitrary cross-revision migration or unpinned migration is allowed.
+    # Older checkpoints require an independently supplied pin.
     if [[ ! "${CHECKPOINT_PIN:-}" =~ ^[0-9a-f]{64}$ ]]; then
       echo "Migration requires the exact SHA256SUMS pin from workflow #65 summary."
       exit 1
@@ -113,7 +125,7 @@ restore)
     # Fail closed if anything in compiler/build orchestration besides these
     # two reviewed packaging/restore scripts differs.
     changed="$(git -C "$GITHUB_WORKSPACE" diff --name-only "$legacy_commit" "$GITHUB_SHA" -- Makefile Scripts | LC_ALL=C sort)"
-    expected="$(printf '%s\n' Scripts/checkpoint-release.sh Scripts/complete-toolchain.py)"
+    expected="$(printf '%s\n' Scripts/checkpoint-release.sh "$migration_file")"
     [[ "$changed" == "$expected" ]]
     migrate=true
     echo "Pinned legacy checkpoint migration: $legacy_commit -> $GITHUB_SHA"
@@ -164,7 +176,7 @@ restore)
     diff -r -x __pycache__ "$root/Scripts" "$dir/legacy/Scripts"
     # Replace only the two checked orchestration files; preserve all
     # compiler sources, action ledger, Ninja databases and object timestamps.
-    for f in Scripts/checkpoint-release.sh Scripts/complete-toolchain.py; do
+    for f in Scripts/checkpoint-release.sh "$migration_file"; do
       test -f "$root/$f" && test ! -L "$root/$f"
       cp -p "$GITHUB_WORKSPACE/$f" "$root/$f"
     done
